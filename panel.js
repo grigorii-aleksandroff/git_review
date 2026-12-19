@@ -501,10 +501,9 @@ function draw() {
       notes.filter((n) => JSON.parse(n.id)[0] === g.repo),
     )
     if (!files.length) continue
-    const key = g.repo + '/false/'
-    const group = branch(p, tr('All Changes'), files.length, key, 'group', true)
-    if (flat) renderFiles(group, files, '')
-    else tree(group, files, '', key)
+    if (flat) renderFiles(p, files, '')
+    // Keep the existing folder keys so expansion survives the layout change.
+    else tree(p, files, '', g.repo + '/false/')
   }
   updateButtons()
   showList()

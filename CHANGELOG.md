@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1 (2026-12-20)
+
+- Expand a repository to see folders or changed files directly, without the extra All Changes row.
+
 ## 0.10.0 (2026-12-20)
 
 - Show each path once under All Changes and compare HEAD with the working tree.

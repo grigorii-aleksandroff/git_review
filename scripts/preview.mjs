@@ -185,11 +185,14 @@ try {
    fire(second,'drop');await tick()
    if(panel.querySelector(selector).dataset.name!==second.dataset.name)throw Error('Move failed')
  }
+ const repoBody=()=>panel.querySelector('.repo').nextElementSibling
+ if(!repoBody().querySelector(':scope > details > .folder')||panel.querySelector('summary.group'))throw Error('Expected folders directly under repository')
  await drag('.folder')
  await drag('.repo')
  document.title='refresh';click('#refresh');await tick()
  if(panel.querySelector('.repo').dataset.name!=='storefront')return
  click('#listView')
+ if(!repoBody().querySelector(':scope > .fileRow')||repoBody().querySelector('details'))throw Error('Expected flat file list under repository')
  if(panel.querySelector('.repo').dataset.name!=='storefront')return
  const undo=async selector=>{
    panel.querySelector(selector).dispatchEvent(new KeyboardEvent('keydown',{altKey:true,key:'ArrowDown',bubbles:true}))
