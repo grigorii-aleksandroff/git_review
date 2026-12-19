@@ -2,7 +2,7 @@
   <img src="assets/agent-review.png" alt="" width="76">
   <h1>agent_review</h1>
   <p><strong>Review Git changes across repositories and send line comments to an Orca chat.</strong></p>
-  <p><a href="README.ru.md">Русский</a> · <a href="#install">Install</a> · <a href="https://github.com/grigorii-aleksandroff/git_review/releases">Releases</a> · <a href="CHANGELOG.md">Changelog</a></p>
+  <p><a href="README.ru.md">Русский</a> · <a href="#install">Install</a> · <a href="https://github.com/grigorii-aleksandroff/git_review/releases">Releases</a> · <a href="LICENSE">MIT</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 Open a parent folder in Orca Desktop and keep your chat there. If a change spans a checkout service, a storefront and a documentation repository, you can review all three in one sidebar. Pick a file to compare it side by side, then leave a note on either version.
@@ -16,10 +16,10 @@ You need Orca Desktop **1.4.314+**, Git and the Orca CLI on the desktop host. Te
 Run this in an Orca terminal to install from GitHub.
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@main
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.0
 ```
 
-Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/archive/refs/heads/main.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
+Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.0/agent_review-0.8.0.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
 
 ## From a diff to a chat
 

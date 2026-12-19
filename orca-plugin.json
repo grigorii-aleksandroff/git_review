@@ -3,6 +3,7 @@
   "id": "git-review",
   "name": "agent_review",
   "version": "0.8.0",
+  "license": "MIT",
   "description": "Review Git changes across local repositories and send inline notes to a workspace chat.",
   "engines": {
     "orca": ">=1.4.314"

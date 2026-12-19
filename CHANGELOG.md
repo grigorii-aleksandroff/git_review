@@ -1,10 +1,9 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-19)
 
 - Add a speech bubble icon and illustrated English and Russian guides.
 - Reuse the visible `review_page` tab when changing files to keep split-pane chats in view.
-
 - Reorder repositories and sibling folders by dragging or pressing Alt + ↑/↓. Remember the order per workspace using storage:own.
 - Copy absolute or workspace-relative paths from a repository, folder or file on hover.
 - Discover repositories under the active local workspace, including nested worktrees.
