@@ -1,0 +1,173 @@
+// Render the actual panel and diff with synthetic data. No workspace or credentials required.
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+
+const sample = `@@ -1,17 +1,20 @@
+ export function shippingCost(cart) {
+   const { subtotal, destination } = cart
+-  const limit = 50
++  const limit = freeShippingLimit(destination)
+${" "}
+-  if (subtotal > limit) return 0
++  if (subtotal >= limit) return 0
+   return shippingRate(destination)
+ }
+${" "}
++function freeShippingLimit(country) {
++  return country === 'CA' ? 75 : 50
++}
++
+ function shippingRate(country) {
+   switch (country) {
+     case 'CA':
+-      return 10
++      return 12
+     default:
+       return 5
+   }
+ }`
+const groups = [
+  [
+    'checkout',
+    ['src/shipping.js', 'src/cart.js', 'tests/shipping.test.js', 'README.md'],
+  ],
+  [
+    'storefront',
+    ['components/Cart.tsx', 'components/Shipping.tsx', 'styles/cart.css'],
+  ],
+  ['docs', ['guides/delivery.md']],
+].map(([repo, paths]) => ({
+  repo,
+  files: paths.map((path, i) => ({
+    path,
+    repo,
+    staged: i === (repo === 'checkout' ? 3 : 2),
+    status: i === (repo === 'checkout' ? 3 : 2) ? 'A' : 'M',
+  })),
+}))
+const id = JSON.stringify(['checkout', false, 'src/shipping.js'])
+const data = {
+  scan: {
+    groups,
+    rootName: 'shop',
+    rootPath: '/demo/shop',
+    workspaceId: 'demo',
+    expanded: null,
+    selected: id,
+  },
+  preview: { id, patch: sample },
+  chats: [{ title: 'Checkout review', id: 'a0b2c4' }],
+  notes: [
+    {
+      key: '1',
+      id,
+      side: 'new',
+      line: 5,
+      code: '  if (subtotal >= limit) return 0',
+      text: 'Add a test for a subtotal exactly at the limit.',
+    },
+    {
+      key: '2',
+      id: JSON.stringify(['storefront', false, 'components/Cart.tsx']),
+      side: 'new',
+      line: 18,
+      code: '<Cart />',
+      text: 'Check narrow screens.',
+    },
+  ],
+}
+const dir = mkdtempSync(join(tmpdir(), 'review-preview-'))
+function frame(name) {
+  const read = (f) => readFileSync(f, 'utf8')
+  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(){},request:async (k,p)=>{if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
+  return read(name + '.html')
+    .replace(
+      '<script src="i18n.js"></script>',
+      () => script + '<script>' + read('i18n.js') + '</script>',
+    )
+    .replace(
+      '<script src="' +
+        (name === 'index' ? 'panel' : 'diff') +
+        '.js"></script>',
+      () =>
+        '<script>' +
+        read(name === 'index' ? 'panel.js' : 'diff.js') +
+        '</script>',
+    )
+}
+try {
+  for (const f of ['index', 'diff'])
+    writeFileSync(join(dir, f + '.html'), frame(f))
+  const page = join(dir, 'demo.html')
+  writeFileSync(
+    page,
+    `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{overflow:hidden;display:grid;grid-template-columns:1fr 360px;background:#19191c;margin:0}iframe{width:100%;height:100vh;border:0}iframe+iframe{border-left:1px solid #444}</style><iframe src="diff.html"></iframe><iframe src="index.html"></iframe>
+ <script>window.onload=()=>setTimeout(async ()=>{
+ const [diff,panel]=[...document.querySelectorAll('iframe')].map(e=>e.contentDocument)
+ if(!diff.querySelector('main article')||panel.querySelectorAll('.file').length!==8)return
+ const click=s=>panel.querySelector(s).click()
+ const copied=[]
+ panel.execCommand=cmd=>cmd==='copy' && copied.push(panel.activeElement.value)
+ if(panel.defaultView.getComputedStyle(panel.querySelector('.copyPath')).visibility!=='hidden')return
+ click('.repo .copyPath'); click('.folder .copyPath'); click('.fileRow .copyPath')
+ if(panel.querySelector('details:not([open])')||copied.join('|')!=='/demo/shop/checkout|/demo/shop/checkout/src|/demo/shop/checkout/src/shipping.js')return
+ click('#fold');if(panel.querySelector('details[open]'))return
+ click('#expand');if(panel.querySelector('details:not([open])'))return
+ click('#listView');if(panel.querySelector('.folder'))return
+ panel.querySelector('.fileRow .copyPath').dispatchEvent(new MouseEvent('click',{shiftKey:true,cancelable:true,bubbles:true}))
+ if(copied.at(-1)!=='checkout/src/shipping.js')return
+ click('#treeView');click('.badge');if(!panel.querySelector('dialog[open] .entry'))return
+ click('.close')
+ const tick=()=>new Promise(resolve=>setTimeout(resolve,10))
+ window.onunhandledrejection=e=>document.title=e.reason.message; const drag=async(selector)=>{document.title=selector
+   const [first,second]=panel.querySelectorAll(selector)
+   const transfer=new DataTransfer()
+   const fire=(row,type)=>row.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer,clientY:Math.floor(second.getBoundingClientRect().bottom)-1}))
+   fire(first,'dragstart');fire(second,'dragover')
+   if(!second.classList.contains('dropBelow'))throw Error('Missing drop indicator')
+   fire(second,'drop');await tick()
+   if(panel.querySelector(selector).dataset.name!==second.dataset.name)throw Error('Move failed')
+ }
+ await drag('.folder')
+ await drag('.repo')
+ document.title='refresh';click('#refresh');await tick()
+ if(panel.querySelector('.repo').dataset.name!=='storefront')return
+ click('#listView')
+ if(panel.querySelector('.repo').dataset.name!=='storefront')return
+ const undo=async selector=>{
+   panel.querySelector(selector).dispatchEvent(new KeyboardEvent('keydown',{altKey:true,key:'ArrowDown',bubbles:true}))
+   await tick()
+ }
+ document.title='undo';await undo('.repo');click('#treeView')
+ if(panel.querySelector('.folder').dataset.name!=='tests')return
+ await undo('.folder')
+ if(panel.querySelector('.folder').dataset.name!=='src'||panel.querySelector('.repo').dataset.name!=='checkout')return
+ document.title='PASS'
+ },100)</script>`,
+  )
+  const flags = [
+    '--headless',
+    '--disable-gpu',
+    '--allow-file-access-from-files',
+    '--no-first-run',
+    '--disable-background-networking',
+    '--user-data-dir=' + join(dir, 'profile'),
+    '--window-size=1440,900',
+    '--virtual-time-budget=700',
+  ]
+  const launch = (...args) =>
+    execFileSync(
+      process.env.CHROME || 'google-chrome',
+      [...flags, ...args, 'file://' + page],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+  assert.match(launch('--dump-dom'), /<title>PASS<\/title>/)
+  if (process.argv.includes('--capture'))
+    launch('--screenshot=' + join(process.cwd(), 'docs/images/review.png'))
+  console.log('Demo passed')
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}

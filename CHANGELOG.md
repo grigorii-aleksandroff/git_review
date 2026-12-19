@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.8.0 (unreleased)
+
+- Reorder repositories and sibling folders by dragging or pressing Alt + ↑/↓. Remember the order per workspace using storage:own.
+- Copy absolute or workspace-relative paths from a repository, folder or file on hover.
+- Discover repositories under the active local workspace, including nested worktrees.
+- Keep draft notes separate across workspaces and refresh the open comparison after a restore.
+- Add English and Russian UI, a sample review and a local packaging check.
+- Request workspace read and write permissions for project selection and opening the review tab. Review these permissions before updating.
+
+## 0.7.0
+
+- Multi-repository Git review with side-by-side comparisons and inline notes.

@@ -7,9 +7,9 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, basename } from 'node:path'
 import { homedir } from 'node:os'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 
 function run(args) {
   const shim = join(homedir(), '.config', 'orca', 'linux-orca-cli-shim', 'orca')
@@ -33,14 +33,35 @@ function run(args) {
 
 function discover(root) {
   const repos = []
-  if (existsSync(join(root, '.git'))) repos.push('.')
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (
-      entry.isDirectory() &&
-      entry.name !== '.git' &&
-      existsSync(join(root, entry.name, '.git'))
-    )
-      repos.push(entry.name)
+  const skip = new Set([
+    '.git',
+    'node_modules',
+    'vendor',
+    '.cache',
+    '.idea',
+    '__pycache__',
+    '.venv',
+    'dist',
+    'target',
+    '.next',
+    '.nuxt',
+  ])
+  const queue = ['.']
+  for (let i = 0; i < queue.length; i++) {
+    const relative = queue[i]
+    const dir = join(root, relative)
+    if (existsSync(join(dir, '.git'))) repos.push(relative)
+    let children
+    try {
+      children = readdirSync(dir, { withFileTypes: true })
+    } catch (error) {
+      if (!i) throw error
+      continue
+    }
+    for (const entry of children) {
+      if (entry.isDirectory() && !skip.has(entry.name))
+        queue.push(join(relative, entry.name))
+    }
   }
   return repos
 }
@@ -89,6 +110,7 @@ function session(orca, workspaceInfo) {
       .split('\0')
       .filter(Boolean)
     return rows.flatMap((row) => {
+      if (row.endsWith('/')) return []
       if (repo === '.' && row.slice(3) === 'git_review.orcareview') return []
       const path = row.slice(3),
         x = row[0],
@@ -125,8 +147,8 @@ function session(orca, workspaceInfo) {
       !text.trim() ||
       text.length > 5000
     )
-      throw Error('Проверь комментарий')
-    if (key && !notes.has(key)) throw Error('Заметка уже удалена')
+      throw Error('Check your note')
+    if (key && !notes.has(key)) throw Error('Note no longer exists')
     const note = {
       id,
       side,
@@ -151,7 +173,7 @@ function session(orca, workspaceInfo) {
       batch.some((n) => !n) ||
       !chats().some((a) => a.id === chat)
     )
-      throw Error('Обнови список чатов и заметок')
+      throw Error('Refresh chats and notes')
     const message =
       'Git review\n\n' +
       batch
@@ -174,36 +196,59 @@ function session(orca, workspaceInfo) {
           )
         })
         .join('\n\n')
-    if (message.length > 25000) throw Error('Слишком много заметок')
+    if (message.length > 25000) throw Error('Too many notes')
     const receipt = run(['agent', 'send', chat, message])
-    if (!receipt) throw Error('Нет подтверждения')
+    if (!receipt) throw Error('No delivery confirmation')
     keys.forEach((k) => notes.delete(k))
     notify()
     return true
   })
-  register('scan', async () => ({
-    expanded,
-    selected,
-    groups: (repos = discover(root)).map((repo) => {
+  const sortKey =
+    'order-' + createHash('sha256').update(root).digest('hex').slice(0, 32)
+  register('sortFolders', async ({ workspaceId, scope, order }) => {
+    if (
+      workspaceId !== workspaceInfo.id ||
+      typeof scope !== 'string' ||
+      !Array.isArray(order) ||
+      !order.every((item) => typeof item === 'string') ||
+      new Set(order).size !== order.length
+    )
+      throw Error('Invalid folder order')
+    const orders = new Map((await orca.storage.get(sortKey)) || [])
+    orders.set(scope, order)
+    await orca.storage.set(sortKey, [...orders])
+    return true
+  })
+  let scannedAt = 0
+  register('scan', async ({ background } = {}) => {
+    if (!background || Date.now() - scannedAt > 60000) {
+      repos = discover(root)
+      scannedAt = Date.now()
+    }
+    const groups = repos.map((repo) => {
       try {
         return { repo, files: files(repo) }
       } catch {
         return { repo, error: true, files: [] }
       }
-    }),
-  }))
+    })
+    refreshPreview(groups)
+    return {
+      expanded,
+      selected,
+      groups,
+      workspaceId: workspaceInfo.id,
+      rootName: basename(root),
+      rootPath: root,
+      orders: (await orca.storage.get(sortKey)) || [],
+    }
+  })
   register('tree', async ({ keys }) => {
     expanded = keys
     return true
   })
-  register('open', async ({ repo, path, staged, keys, focus = '' }) => {
-    if (
-      !repos.includes(repo) ||
-      !files(repo).some((f) => f.path === path && f.staged === staged)
-    )
-      throw Error('Обнови список файлов')
-    expanded = keys
-    const row = files(repo).find((f) => f.path === path && f.staged === staged)
+  function readPatch(row) {
+    const { repo, path, staged } = row
     let patch = ''
     if (row.status === '?') {
       const stat = lstatSync(join(root, repo, path))
@@ -212,7 +257,7 @@ function session(orca, workspaceInfo) {
         !stat.isFile() ||
         stat.size > 750000
       )
-        throw Error('Файл недоступен или слишком большой')
+        throw Error('File unavailable or too large')
       const text = readFileSync(join(root, repo, path), 'utf8')
       patch = text.includes('\0')
         ? 'Binary files differ'
@@ -236,9 +281,25 @@ function session(orca, workspaceInfo) {
         path,
       )
     }
-    selected = JSON.stringify([repo, staged, path])
-    preview = { id: selected, patch, focus }
+    return patch
+  }
+  function refreshPreview(groups) {
+    if (!selected) return
+    const [repo, staged, path] = JSON.parse(selected)
+    const group = groups.find((g) => g.repo === repo)
+    if (group?.error) return
+    const row = group?.files.find((f) => f.path === path && f.staged === staged)
+    const patch = row ? readPatch(row) : ''
+    if (row && patch === preview.patch) return
+    if (!row) selected = ''
+    preview = { id: selected, patch, focus: '' }
     orca.panels.post('changed', { id: selected })
+  }
+  register('open', async ({ repo, path, staged, keys, focus = '' }) => {
+    if (!repos.includes(repo)) throw Error('Refresh files')
+    const row = files(repo).find((f) => f.path === path && f.staged === staged)
+    if (!row) throw Error('Refresh files')
+    const patch = readPatch(row)
     const marker = 'git_review.orcareview'
     const file = join(root, marker)
     if (!existsSync(file)) writeFileSync(file, 'Git Review\n', { flag: 'wx' })
@@ -248,6 +309,10 @@ function session(orca, workspaceInfo) {
       readFileSync(file, 'utf8') !== 'Git Review\n'
     )
       throw Error('Review tab filename is already in use')
+    expanded = keys
+    selected = JSON.stringify([repo, staged, path])
+    preview = { id: selected, patch, focus }
+    orca.panels.post('changed', { id: selected })
     await orca.host.call('editor.open', {
       workspaceId: workspaceInfo.id,
       path: marker,
@@ -264,6 +329,7 @@ export default function activate(orca) {
     'scan',
     'open',
     'tree',
+    'sortFolders',
     'notes',
     'annotate',
     'removeNote',

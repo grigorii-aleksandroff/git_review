@@ -1,6 +1,8 @@
 const main = document.querySelector('main'),
   by = (id) => document.getElementById(id)
 const request = (name, data) => orca.plugin.request(name, data)
+let flat = false,
+  listExpanded = null
 let groups = [],
   expanded = null,
   selected = ''
@@ -11,14 +13,169 @@ function el(parent, tag, text = '', cls = '') {
   parent.append(e)
   return e
 }
+let rootPath = ''
+function copyButton(host, repo, path = '') {
+  const relative =
+    [repo === '.' ? '' : repo, path].filter(Boolean).join('/') || '.'
+  const sep = rootPath.startsWith('/') ? '/' : '\\'
+  const full =
+    relative === '.'
+      ? rootPath
+      : rootPath +
+        (rootPath.endsWith(sep) ? '' : sep) +
+        relative.replaceAll('/', sep)
+  const btn = el(host, 'button', '', 'copyPath')
+  btn.title = tr('Copy path (Shift: relative to workspace)') + ' · ' + full
+  btn.setAttribute('aria-label', btn.title)
+  btn.onclick = async (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const value = event.shiftKey ? relative : full
+    const input = el(document.body, 'textarea', '', 'copyFallback')
+    input.value = value
+    input.select()
+    try {
+      if (!document.execCommand('copy'))
+        await navigator.clipboard.writeText(value)
+    } catch {
+      input.className = ''
+      input.setAttribute('aria-label', tr('Copy manually'))
+      by('msg').replaceChildren(tr('Copy manually'), input)
+      input.select()
+      return
+    } finally {
+      if (input.parentNode === document.body) {
+        input.remove()
+        btn.focus({ preventScroll: true })
+      }
+    }
+    btn.classList.add('copied')
+    setTimeout(() => btn.classList.remove('copied'), 1200)
+  }
+}
+let orders = new Map()
+let dragging = null
+let saving = false
+function sorted(scope, items, name) {
+  const ranks = new Map((orders.get(scope) || []).map((key, i) => [key, i]))
+  return [...items].sort(
+    (a, b) =>
+      (ranks.get(name(a)) ?? Infinity) - (ranks.get(name(b)) ?? Infinity),
+  )
+}
+function clearDrag() {
+  dragging?.classList.remove('dragging')
+  dragging = null
+  main
+    .querySelectorAll('.dropAbove,.dropBelow')
+    .forEach((row) => row.classList.remove('dropAbove', 'dropBelow'))
+}
+async function moveRow(row, target, after) {
+  clearDrag()
+  if (
+    saving ||
+    !target ||
+    row === target ||
+    row.parentNode.parentNode !== target.parentNode.parentNode
+  )
+    return
+  const scope = row.dataset.scope
+  const siblings = [
+    ...row.parentNode.parentNode.querySelectorAll(
+      ':scope > details > summary[data-name]',
+    ),
+  ]
+  const names = siblings.map((s) => s.dataset.name)
+  const order = [...(orders.get(scope) || [])]
+  const known = new Set(order)
+  for (const name of names) if (!known.has(name)) order.push(name)
+  const name = row.dataset.name
+  order.splice(order.indexOf(name), 1)
+  order.splice(order.indexOf(target.dataset.name) + Number(after), 0, name)
+  const id = workspaceId
+  saving = true
+  try {
+    await request('sortFolders', { workspaceId: id, scope, order })
+    if (id !== workspaceId) return
+    orders.set(scope, order)
+    const key = row.parentNode.dataset.key
+    draw()
+    const next = [...main.querySelectorAll('summary[data-name]')].find(
+      (s) => s.parentNode.dataset.key === key,
+    )
+    if (next) {
+      next.focus({ preventScroll: true })
+      next.scrollIntoView({ block: 'nearest' })
+    }
+  } catch (error) {
+    fail(error)
+  } finally {
+    saving = false
+  }
+}
+function sortable(row, scope, name) {
+  row.dataset.scope = scope
+  row.dataset.name = name
+  row.draggable = true
+  row.title += ' · ' + tr('Drag to reorder or use Alt + ↑/↓')
+  row.onkeydown = (e) => {
+    if (
+      e.target !== row ||
+      !e.altKey ||
+      !['ArrowUp', 'ArrowDown'].includes(e.key)
+    )
+      return
+    e.preventDefault()
+    const down = e.key === 'ArrowDown'
+    const target = down
+      ? row.parentNode.nextElementSibling
+      : row.parentNode.previousElementSibling
+    moveRow(row, target?.querySelector(':scope > summary[data-name]'), down)
+  }
+  row.ondragstart = (e) => {
+    if (saving || e.target.closest('button')) {
+      e.preventDefault()
+      return
+    }
+    dragging = row
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', name)
+    row.classList.add('dragging')
+  }
+  row.ondragend = clearDrag
+  const valid = () =>
+    dragging &&
+    dragging !== row &&
+    dragging.parentNode.parentNode === row.parentNode.parentNode
+  const below = (e) =>
+    e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2
+  row.ondragover = (e) => {
+    if (!valid()) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const after = below(e)
+    row.classList.toggle('dropAbove', !after)
+    row.classList.toggle('dropBelow', after)
+  }
+  row.ondragleave = (e) => {
+    if (!row.contains(e.relatedTarget))
+      row.classList.remove('dropAbove', 'dropBelow')
+  }
+  row.ondrop = (e) => {
+    if (!valid()) return
+    e.preventDefault()
+    moveRow(dragging, row, below(e))
+  }
+}
+
 function branch(parent, label, count, key, cls, initial) {
   const d = el(parent, 'details'),
     s = el(d, 'summary', '', cls)
   el(s, 'span', label)
   el(s, 'small', String(count))
   s.title = label
-  d.open =
-    !!by('filter').value || (expanded === null ? initial : expanded.has(key))
+  const state = flat ? listExpanded : expanded
+  d.open = !!by('filter').value || (state === null ? initial : state.has(key))
   d.dataset.key = key
   if (count > 0) {
     const toggle = el(s, 'button', '', 'subtree')
@@ -26,6 +183,7 @@ function branch(parent, label, count, key, cls, initial) {
       e.preventDefault()
       e.stopPropagation()
       const open = !fullyOpen(d)
+      const state = flat ? listExpanded : expanded
       d.open = open
       d.querySelectorAll('details').forEach((child) => (child.open = open))
       remember()
@@ -38,26 +196,28 @@ function fullyOpen(d) {
   return (d === main || d.open) && !d.querySelector('details:not([open])')
 }
 function updateButtons() {
-  for (const button of [by('toggle'), ...main.querySelectorAll('.subtree')]) {
-    const branch = button.closest('details') || main
+  for (const button of main.querySelectorAll('.subtree')) {
+    const branch = button.closest('details')
     const collapse = fullyOpen(branch)
     button.classList.toggle('collapse', collapse)
-    const action = collapse ? 'Свернуть' : 'Развернуть'
-    button.title = action + (branch === main ? ' все' : ' ветку')
+    button.title = collapse ? tr('Collapse branch') : tr('Expand branch')
     button.setAttribute(
       'aria-label',
-      button.title +
-        (branch === main ? '' : ' · ' + branch.firstElementChild.title),
+      button.title + ' · ' + branch.firstElementChild.title,
     )
-    if (branch === main) button.textContent = button.title
   }
 }
 function remember() {
   updateButtons()
   if (by('filter').value) return
-  expanded = new Set(
+  const visible = new Set(
     [...main.querySelectorAll('details[open]')].map((e) => e.dataset.key),
   )
+  if (flat) {
+    listExpanded = visible
+    return
+  }
+  expanded = visible
   request('tree', { keys: [...expanded] }).catch(fail)
 }
 function tree(parent, files, prefix, key) {
@@ -74,7 +234,8 @@ function tree(parent, files, prefix, key) {
     if (!dirs.has(dir)) dirs.set(dir, [])
     dirs.get(dir).push(f)
   }
-  for (const [dir, rows] of dirs) {
+  const scope = JSON.stringify([files[0].repo, prefix])
+  for (const [dir, rows] of sorted(scope, dirs, (entry) => entry[0])) {
     const path = prefix + dir + '/'
     const sub = branch(
       parent,
@@ -84,8 +245,13 @@ function tree(parent, files, prefix, key) {
       'folder',
       rows.length < 50,
     )
+    sortable(sub.previousElementSibling, scope, dir)
+    copyButton(sub.previousElementSibling, rows[0].repo, path.slice(0, -1))
     tree(sub, rows, path, key)
   }
+  renderFiles(parent, leaves, prefix)
+}
+function renderFiles(parent, leaves, prefix) {
   for (const f of leaves) {
     const host = el(parent, 'div', '', 'fileRow'),
       b = el(host, 'button', '', 'file'),
@@ -95,21 +261,19 @@ function tree(parent, files, prefix, key) {
       id,
       notes.filter((n) => n.id === id),
     )
+    copyButton(host, f.repo, f.path)
     b.title = f.repo + '/' + f.path
     if (id === selected) b.classList.add('active')
-    el(b, 'span', f.path.slice(prefix.length))
+    const split = flat ? f.path.lastIndexOf('/') + 1 : prefix.length
+    const name = el(b, 'span', f.path.slice(split))
+    if (flat && split) el(name, 'small', f.path.slice(0, split - 1), 'location')
     el(b, 'b', f.status).dataset.s = f.status
     b.onclick = async () => {
       by('msg').textContent = ''
       try {
         await request('open', {
           ...f,
-          keys:
-            expanded === null
-              ? [...main.querySelectorAll('details[open]')].map(
-                  (e) => e.dataset.key,
-                )
-              : [...expanded],
+          keys: expanded ? [...expanded] : null,
         })
         selected = id
         main.querySelector('.active')?.classList.remove('active')
@@ -131,7 +295,7 @@ function badge(host, key, items) {
   shape.setAttribute('d', 'M3 3h14v10H9l-5 4v-4H3Z')
   icon.append(shape)
   btn.append(icon, String(items.length))
-  btn.title = 'Заметки · ' + items.length
+  btn.title = tr('Notes · ') + items.length
   btn.setAttribute('aria-label', btn.title)
   btn.setAttribute('aria-expanded', String(opened === key))
   btn.onclick = (e) => {
@@ -171,12 +335,12 @@ function showList() {
     btn.setAttribute('aria-expanded', String(btn.dataset.scope === opened))
   if (!rows.length) return
   const close = el(box, 'button', '×', 'close')
-  close.title = 'Закрыть'
+  close.title = tr('Close')
   close.onclick = () => {
     opened = ''
     showList()
   }
-  el(box, 'strong', 'Заметки · ' + rows.length)
+  el(box, 'strong', tr('Notes · ') + rows.length)
   if (!box.open) box.showModal()
   for (const n of rows) {
     const [repo, staged, path] = JSON.parse(n.id)
@@ -192,7 +356,7 @@ function showList() {
         ' · ' +
         (staged ? 'Staged' : 'Changes') +
         ' · ' +
-        (n.side === 'old' ? 'Было' : 'Стало'),
+        (n.side === 'old' ? tr('Before') : tr('After')),
     )
     el(item, 'code', n.code.slice(0, 200))
     el(item, 'p', n.text)
@@ -221,21 +385,24 @@ async function refreshNotes() {
 orca.plugin.on('notesChanged', () => refreshNotes().catch(fail))
 
 function draw() {
+  clearDrag()
   main.replaceChildren()
   const q = by('filter').value.toLowerCase()
-  for (const g of groups) {
+  for (const g of sorted('repos', groups, (g) => g.repo)) {
     const files = g.files.filter((f) =>
       (f.repo + '/' + f.path).toLowerCase().includes(q),
     )
     if (q && !files.length) continue
     const p = branch(
       main,
-      g.repo,
-      g.error ? 'ошибка' : new Set(files.map((f) => f.path)).size,
+      g.repo === '.' ? rootName : g.repo,
+      g.error ? tr('error') : new Set(files.map((f) => f.path)).size,
       g.repo,
       'repo',
       files.length > 0,
     )
+    sortable(p.previousElementSibling, 'repos', g.repo)
+    copyButton(p.previousElementSibling, g.repo)
     badge(
       p.parentElement.firstElementChild,
       g.repo,
@@ -245,19 +412,16 @@ function draw() {
       const rows = files.filter((f) => f.staged === staged)
       if (!rows.length) continue
       const key = g.repo + '/' + staged + '/'
-      tree(
-        branch(
-          p,
-          staged ? 'Staged' : 'Changes',
-          rows.length,
-          key,
-          'group',
-          true,
-        ),
-        rows,
-        '',
+      const group = branch(
+        p,
+        staged ? 'Staged' : 'Changes',
+        rows.length,
         key,
+        'group',
+        true,
       )
+      if (flat) renderFiles(group, rows, '')
+      else tree(group, rows, '', key)
     }
   }
   updateButtons()
@@ -266,22 +430,76 @@ function draw() {
 function fail(e) {
   by('msg').textContent = String(e)
 }
-async function scan() {
-  by('msg').textContent = ''
-  const data = await request('scan', {})
-  notes = await request('notes', {})
-  groups = data.groups
-  selected = data.selected
-  expanded = data.expanded === null ? null : new Set(data.expanded)
+let workspaceId = '',
+  rootName = ''
+let scanning = false
+async function scan(background = false) {
+  if (scanning || saving || dragging) return
+  scanning = true
+  try {
+    const data = await request('scan', { background })
+    if (saving || dragging) return
+    if (data.workspaceId !== workspaceId) {
+      workspaceId = data.workspaceId
+      rootName = data.rootName
+      rootPath = data.rootPath
+      by('filter').value = ''
+      opened = ''
+      notes = []
+      groups = []
+      selected = ''
+      draw()
+      background = false
+    }
+    if (
+      background &&
+      JSON.stringify(data.orders || []) === JSON.stringify([...orders]) &&
+      data.selected === selected &&
+      JSON.stringify(data.groups) === JSON.stringify(groups)
+    )
+      return
+    by('msg').textContent = ''
+    if (!background) notes = await request('notes', {})
+    orders = new Map(data.orders || [])
+    groups = data.groups
+    selected = data.selected
+    if (!background)
+      expanded = data.expanded === null ? null : new Set(data.expanded)
+    draw()
+  } finally {
+    scanning = false
+  }
+}
+function refreshVisible() {
+  if (!document.hidden) scan(true).catch(fail)
+}
+setInterval(refreshVisible, 4000)
+document.addEventListener('visibilitychange', refreshVisible)
+window.addEventListener('focus', refreshVisible)
+function setView(list) {
+  flat = list
+  by('treeView').setAttribute('aria-pressed', String(!list))
+  by('listView').setAttribute('aria-pressed', String(list))
   draw()
 }
+by('treeView').onclick = () => setView(false)
+by('listView').onclick = () => setView(true)
 by('refresh').onclick = () => scan().catch(fail)
 by('filter').oninput = draw
-by('toggle').onclick = () => {
-  const open = !fullyOpen(main)
+function setAll(open) {
   main.querySelectorAll('details').forEach((d) => (d.open = open))
   remember()
 }
+by('expand').onclick = () => setAll(true)
+by('fold').onclick = () => setAll(false)
 scan().catch(fail)
 
-orca.plugin.on('workspaceChanged', () => location.reload())
+orca.plugin.on('workspaceChanged', () => {
+  groups = []
+  notes = []
+  opened = ''
+  selected = ''
+  workspaceId = ''
+  draw()
+  scan().catch(fail)
+})

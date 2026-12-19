@@ -16,7 +16,7 @@ function msg(t) {
   $('status').textContent = t
 }
 function label(n) {
-  return (n.side === 'old' ? 'Было' : 'Стало') + ' · ' + n.line
+  return (n.side === 'old' ? tr('Before') : tr('After')) + ' · ' + n.line
 }
 function pos(n) {
   return n.side + ':' + n.line
@@ -41,7 +41,7 @@ async function targets() {
     items = await ask('chats')
   sel.replaceChildren()
   if (items.length !== 1 || (before && !items.some((x) => x.id === before)))
-    sel.add(new Option('Выбери чат', ''))
+    sel.add(new Option(tr('Choose a chat'), ''))
   for (const item of items)
     sel.add(new Option(item.title + ' · ' + item.id.slice(0, 6), item.id))
   if (items.some((x) => x.id === before)) sel.value = before
@@ -50,17 +50,17 @@ async function send(keys) {
   if (busy || !keys.length) return
   const chat = $('chat').value
   if (!chat) {
-    msg('Выбери чат вверху')
+    msg(tr('Choose a chat above'))
     return
   }
   busy = true
-  msg('Отправляю…')
+  msg(tr('Sending…'))
   try {
     await ask('submitNotes', { chat, keys })
-    msg('Отправлено в ' + $('chat').selectedOptions[0].text)
+    msg(tr('Sent to ') + $('chat').selectedOptions[0].text)
     await sync()
   } catch {
-    msg('Нет подтверждения. Проверь чат перед повторной отправкой.')
+    msg(tr('No confirmation. Check the chat before retrying.'))
   } finally {
     busy = false
   }
@@ -79,14 +79,14 @@ function edit(n) {
   const input = el(form, 'textarea', n.text || '')
   input.rows = 3
   input.maxLength = 5000
-  input.placeholder = 'Напиши замечание…'
+  input.placeholder = tr('Leave a review note…')
   async function submit(now) {
     if (!input.value.trim()) {
       input.focus()
       return
     }
     if (now && !$('chat').value) {
-      msg('Выбери чат вверху')
+      msg(tr('Choose a chat above'))
       return
     }
     if (form.dataset.saving) return
@@ -100,9 +100,9 @@ function edit(n) {
       delete form.dataset.saving
     }
   }
-  action(form, 'Отправить', () => submit(true), 'primary')
-  action(form, 'Сохранить', () => submit(false))
-  action(form, 'Отмена', () => form.remove())
+  action(form, tr('Send'), () => submit(true), 'primary')
+  action(form, tr('Save note'), () => submit(false))
+  action(form, tr('Cancel'), () => form.remove())
   input.onkeydown = (e) => {
     if (e.key === 'Escape') form.remove()
     if (e.ctrlKey && e.key === 'Enter')
@@ -123,16 +123,16 @@ function card(parent, n, summary) {
       : '') + label(n),
   )
   el(box, 'p', n.text)
-  action(box, 'Отправить', () => send([n.key]), 'primary')
-  if (n.id === current) action(box, 'Изменить', () => edit(n))
-  action(box, 'Удалить', async () => {
+  action(box, tr('Send'), () => send([n.key]), 'primary')
+  if (n.id === current) action(box, tr('Edit'), () => edit(n))
+  action(box, tr('Delete'), async () => {
     await ask('removeNote', { key: n.key })
     await sync()
   })
 }
 async function sync() {
   notes = await ask('notes')
-  $('review').textContent = 'Заметки · ' + notes.length
+  $('review').textContent = tr('Notes · ') + notes.length
   $('all').disabled = !notes.length
   $('queue').replaceChildren()
   document.querySelectorAll('main article').forEach((e) => e.remove())
@@ -184,15 +184,15 @@ async function render() {
   head.querySelector('section')?.remove()
   msg('')
   if (!id) {
-    $('name').textContent = 'Выбери файл в git_review'
+    $('name').textContent = tr('Choose a file in agent_review')
     return
   }
   const [repo, staged, path] = JSON.parse(id)
   $('name').textContent = repo + '/' + path
   $('name').title = repo + '/' + path
   const labels = el(head, 'section')
-  el(labels, 'b', staged ? 'Было · HEAD' : 'Было · индекс')
-  el(labels, 'b', staged ? 'Стало · индекс' : 'Стало · рабочая копия')
+  el(labels, 'b', staged ? tr('Before · HEAD') : tr('Before · index'))
+  el(labels, 'b', staged ? tr('After · index') : tr('After · working tree'))
   let left = [],
     right = [],
     a = 0,
@@ -213,7 +213,7 @@ async function render() {
           side: css === 'red' ? 'old' : 'new',
         }
         const plus = el(span, 'i', cell[0])
-        plus.title = 'Добавить комментарий · ' + label(n)
+        plus.title = tr('Add a note · ') + label(n)
         plus.tabIndex = 0
         plus.setAttribute('role', 'button')
         plus.onclick = () => edit(n)
@@ -249,13 +249,23 @@ async function render() {
     }
   }
   flush()
-  if (!start) main.textContent = 'Нет текстовых изменений для сравнения'
+  if (!start) main.textContent = tr('No text changes to display')
   await sync()
   window.scrollTo(0, 0)
   const target = notes.find((n) => n.key === focus && n.id === id)
   if (target) rows.get(pos(target))?.cell.scrollIntoView({ block: 'center' })
 }
-orca.plugin.on('changed', render)
+orca.plugin.on('changed', async () => {
+  if (document.querySelector('main aside textarea')) {
+    msg(tr('File changed. Copy your draft before refreshing.'))
+    action($('status'), tr('Refresh diff'), render)
+    return
+  }
+  const scroll = window.scrollY
+  const previous = current
+  await render()
+  if (previous === current) window.scrollTo(0, scroll)
+})
 render()
   .then(targets)
   .catch((e) => msg(String(e)))

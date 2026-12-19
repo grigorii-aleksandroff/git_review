@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "git-review",
-  "name": "git_review",
-  "version": "0.7.0",
+  "name": "agent_review",
+  "version": "0.8.0",
   "description": "Review Git changes across local repositories and send inline notes to a workspace chat.",
   "engines": {
     "orca": ">=1.4.314"
@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "changes",
-        "title": "git_review",
+        "title": "agent_review",
         "icon": "code",
         "entry": "index.html"
       }
@@ -22,7 +22,7 @@
     "customEditors": [
       {
         "id": "review",
-        "title": "git_review",
+        "title": "agent_review",
         "filenames": ["git_review.orcareview"],
         "entry": "diff.html",
         "priority": "default",
@@ -41,6 +41,25 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "storage:own"
+    }
+  ],
+  "author": {
+    "name": "grigorii-aleksandroff",
+    "url": "https://github.com/grigorii-aleksandroff"
+  },
+  "repository": "https://github.com/grigorii-aleksandroff/git_review",
+  "cover": {
+    "path": "docs/images/review.png",
+    "alt": "Side-by-side shipping cost diff and a tree of changed files across three repositories"
+  },
+  "screenshots": [
+    {
+      "path": "docs/images/review.png",
+      "alt": "Side-by-side shipping cost diff and a tree of changed files across three repositories",
+      "caption": "Review a change and leave a note without leaving the parent workspace."
     }
   ]
 }

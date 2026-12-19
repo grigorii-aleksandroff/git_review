@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8" /><title>git_review</title>
+<!doctype html><meta charset="utf-8" /><title>agent_review</title>
 <style>
   :root {
     color-scheme: dark;
@@ -203,7 +203,8 @@
     color: white;
   }
   .subtree::before,
-  #toggle::before {
+  #expand::before,
+  #fold::before {
     content: '';
     width: 13px;
     height: 13px;
@@ -236,13 +237,108 @@
   summary small {
     flex: none;
   }
+  .views {
+    display: flex;
+    gap: 2px;
+    background: #24242a;
+    border-radius: 6px;
+    padding: 2px;
+  }
+  .views button {
+    background: transparent;
+    color: #aaa;
+  }
+  .views button[aria-pressed='true'] {
+    background: #414b60;
+    color: #fff;
+  }
+  header input#filter {
+    width: 0;
+    flex: 1;
+    min-width: 85px;
+  }
+  .file .location {
+    display: block;
+    color: #a6a8b1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+    unicode-bidi: plaintext;
+  }
+  summary .subtree {
+    opacity: 0;
+  }
+  summary:hover .subtree,
+  summary:focus-within .subtree {
+    opacity: 1;
+  }
+  .copyFallback {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+  }
+  #msg textarea {
+    width: 100%;
+  }
+  .copyPath {
+    visibility: hidden;
+    flex: none;
+    width: 24px;
+    justify-content: center;
+    color: #bdc6d4;
+  }
+  summary:hover > .copyPath,
+  .fileRow:hover > .copyPath {
+    visibility: visible;
+  }
+  .copyPath::before {
+    content: '';
+    width: 9px;
+    height: 11px;
+    border: 1.4px solid currentColor;
+    border-radius: 2px;
+    box-shadow:
+      -3px -3px 0 -1px #24242a,
+      -3px -3px 0 0 currentColor;
+    margin: 3px 0 0 3px;
+  }
+  .copyPath.copied::before {
+    content: '✓';
+    border: none;
+    box-shadow: none;
+    width: auto;
+    height: auto;
+    color: #83df99;
+    margin: 0;
+  }
+  summary[draggable='true'],
+  summary[draggable='true'] > span {
+    cursor: grab;
+  }
+  summary.dragging {
+    opacity: 0.5;
+    cursor: grabbing;
+  }
+  summary.dropAbove {
+    box-shadow: inset 0 2px #72baff;
+  }
+  summary.dropBelow {
+    box-shadow: inset 0 -2px #72baff;
+  }
 </style>
 <header>
-  <button id="refresh">↻ Обновить</button
-  ><button id="toggle">Развернуть все</button>
-  <input id="filter" type="search" placeholder="Найти файл или папку" />
+  <button id="refresh" title="Refresh" aria-label="Refresh">↻</button>
+  <button id="expand">Expand all</button>
+  <button id="fold" class="collapse">Collapse all</button>
+  <div class="views" role="group" aria-label="File view">
+    <button id="treeView" aria-pressed="true">Tree</button>
+    <button id="listView" aria-pressed="false">List</button>
+  </div>
+  <input id="filter" type="search" placeholder="Find files or folders" />
 </header>
-<dialog id="notes" aria-label="Заметки"></dialog>
+<dialog id="notes" aria-label="Notes"></dialog>
 <div id="msg"></div>
 <main></main>
+<script src="i18n.js"></script>
 <script src="panel.js"></script>
