@@ -23,7 +23,7 @@ const russian = {
   Edit: 'Изменить',
   Delete: 'Удалить',
   'Notes · ': 'Заметки · ',
-  'Choose a file in agent_review': 'Выбери файл в agent_review',
+  'Choose a file in Multi-Repo Git Review': 'Выбери файл в Multi-Repo Git Review',
   'Before · HEAD': 'Было · HEAD',
   'Before · index': 'Было · индекс',
   'After · index': 'Стало · индекс',

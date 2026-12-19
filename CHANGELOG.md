@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2 (2026-12-19)
+
+- Rename agent_review to Multi-Repo Git Review. The GitHub repository, plugin ID and review_page tab stay the same.
+- Add a new cover and an English description showing how to send line comments from multiple repositories to one Orca chat.
+
 ## 0.8.1 (2026-12-19)
 
 - Hide and restore whole repositories in the sidebar. Visibility is saved per workspace. Individual folders cannot be hidden.

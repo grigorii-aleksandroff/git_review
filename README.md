@@ -1,6 +1,6 @@
 <div align="center">
   <img src="assets/agent-review.png" alt="" width="76">
-  <h1>agent_review</h1>
+  <h1>Multi-Repo Git Review</h1>
   <p><strong>Review Git changes across repositories and send line comments to an Orca chat.</strong></p>
   <p><a href="README.ru.md">Русский</a> · <a href="#install">Install</a> · <a href="https://github.com/grigorii-aleksandroff/git_review/releases">Releases</a> · <a href="LICENSE">MIT</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
@@ -16,10 +16,10 @@ You need Orca Desktop **1.4.314+**, Git and the Orca CLI on the desktop host. Te
 Run this in an Orca terminal to install from GitHub.
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.1
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.2
 ```
 
-Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.1/agent_review-0.8.1.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
+Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.2/agent_review-0.8.2.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
 
 ## From a diff to a chat
 

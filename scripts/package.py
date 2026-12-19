@@ -13,6 +13,7 @@ args = parser.parse_args()
 files = """
 orca-plugin.json assets/agent-review.png assets/agent-review.svg src/worker.ts index.html panel.js diff.html diff.js i18n.js
 README.md README.ru.md CHANGELOG.md CONTRIBUTING.md docs/RELEASE.md
+docs/images/cover.png scripts/cover.html scripts/cover.sh
 docs/images/review.png docs/images/notes.png docs/images/review-ru.png docs/images/notes-ru.png
 tests/workspace.test.mjs scripts/preview.mjs scripts/package.py
 """.split()

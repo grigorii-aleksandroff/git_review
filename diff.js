@@ -194,7 +194,7 @@ async function render() {
   head.querySelector('section')?.remove()
   msg('')
   if (!id) {
-    $('name').textContent = tr('Choose a file in agent_review')
+    $('name').textContent = tr('Choose a file in Multi-Repo Git Review')
     return
   }
   const [repo, staged, path] = JSON.parse(id)

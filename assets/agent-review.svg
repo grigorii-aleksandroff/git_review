@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256">
-  <title>agent_review</title>
+  <title>Multi-Repo Git Review</title>
   <g stroke-linecap="round" stroke-linejoin="round">
     <path d="M6 3H18Q22 3 22 7V14Q22 18 18 18H12L6 22V18Q2 18 2 14V7Q2 3 6 3Z" fill="#19203c" stroke="#99adff" stroke-width="2.1"/>
     <path d="M6 10.5H10" stroke="#ff877d" stroke-width="2.2"/>

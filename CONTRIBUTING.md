@@ -1,4 +1,4 @@
-# Contributing to agent_review
+# Contributing to Multi-Repo Git Review
 
 Use Node.js 20+, Git and a temporary local workspace. The plugin runs directly from source. Keep runtime code dependency-free and use synthetic repositories and chat names in fixtures and screenshots.
 

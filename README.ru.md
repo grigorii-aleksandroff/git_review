@@ -1,6 +1,6 @@
 <div align="center">
   <img src="assets/agent-review.png" alt="" width="76">
-  <h1>agent_review</h1>
+  <h1>Multi-Repo Git Review</h1>
   <p><strong>Проверяйте изменения в нескольких Git-репозиториях и отправляйте комментарии к строкам в чат Orca.</strong></p>
   <p><a href="README.md">English</a> · <a href="#установка">Установка</a> · <a href="https://github.com/grigorii-aleksandroff/git_review/releases">Релизы</a> · <a href="LICENSE">MIT</a> · <a href="CHANGELOG.md">История версий</a></p>
 </div>
@@ -16,10 +16,10 @@
 Для установки с GitHub выполните в терминале Orca
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.1
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.2
 ```
 
-Изучите исходники и разрешения ниже, затем выполните команду подтверждения, которую покажет Orca. Можно также скачать [ZIP с исходниками](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.1/agent_review-0.8.1.zip), распаковать и выбрать папку с `orca-plugin.json` в **Settings → Plugins**. Для совместимости с обновлениями сохранён идентификатор `git-review`.
+Изучите исходники и разрешения ниже, затем выполните команду подтверждения, которую покажет Orca. Можно также скачать [ZIP с исходниками](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.2/agent_review-0.8.2.zip), распаковать и выбрать папку с `orca-plugin.json` в **Settings → Plugins**. Для совместимости с обновлениями сохранён идентификатор `git-review`.
 
 ## От сравнения кода до отправки замечаний
 

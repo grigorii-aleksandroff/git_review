@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Multi-Repo Git Review — Orca</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:1600px;height:1000px;padding:64px 78px;color:#f4f6ff;background:radial-gradient(ellipse at 87% 90%,#233c52,transparent 58%),radial-gradient(ellipse at 5% 0%,#283365,transparent 60%),#0d1122;font:32px 'DejaVu Sans',sans-serif}
+header,section,nav,footer,.row{display:flex;align-items:center}
+header{gap:20px;font-size:35px;font-weight:bold;color:#c3ceff}
+img{width:64px}
+h1{font-size:79px;letter-spacing:-4px;margin:26px 0 48px;line-height:1.15}
+em{color:#75edcd;font-style:normal}
+section{align-items:stretch;background:#141a2b;border:2px solid #495473;border-radius:32px;height:630px;overflow:hidden;box-shadow:0 25px 60px #06091977}
+aside{background:#1b2237;width:396px;border-right:2px solid #39425d;padding:38px 22px}
+label{font:bold 23px 'DejaVu Sans';letter-spacing:2px;text-transform:uppercase;color:#b2bdda}
+aside label{display:block;margin:0 15px 34px}
+.row{height:67px;gap:14px;font-weight:bold;font-size:32px;padding:0 14px}
+.row:before{content:'›';font:42px monospace;color:#a8b7d8}
+.row:first-of-type:before{transform:rotate(90deg)}
+b{margin-left:auto;font-size:26px;color:#bdc8e7}
+.file{font:26px monospace;padding:17px 18px 17px 44px;color:#d9def0;border-radius:12px}
+.file.active{background:#324574;color:white}
+.file span{float:right;color:#80ebc4}
+.row+ .row{margin-top:8px}
+article{flex:1;padding:36px 40px}
+nav{font:30px monospace;gap:14px;margin-bottom:32px}
+nav span{color:#aab7dc}
+section img{width:42px}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.diff label{display:block;margin:0 0 15px}
+code{display:block;font: bold 34px monospace;border-radius:12px;padding:25px 16px}
+.old{background:#462833;color:#ffa79d}
+.new{background:#143e37;color:#7bf2c9}
+.note{margin-top:24px;padding:22px 26px;background:#232c46;border:1px solid #46567c;border-left:6px solid #9faeff;border-radius:14px;font-size:33px;line-height:1.35}
+.note label{color:#c0caff;letter-spacing:1px}
+p{margin:8px 0 0}
+footer{margin-top:30px;justify-content:space-between;font-size:27px;gap:18px}
+footer span{flex:1;color:#dae2ff;padding:17px 22px;border:2px solid #445274;border-radius:12px}
+footer i{float:right;font-style:normal}
+strong{background:#a7b9ff;color:#101831;padding:19px 24px;border-radius:12px;font-size:27px}
+</style>
+<header><img src="../assets/agent-review.png">Multi-Repo Git Review</header>
+<h1><em>Multiple repos.</em> One chat.</h1>
+<section>
+<aside><label>Repositories</label>
+<div class="row">checkout<b>2</b></div>
+<div class="file active">shipping.js <span>M</span></div>
+<div class="file">cart.js <span>M</span></div>
+<div class="row">storefront<b>3</b></div>
+<div class="row">docs<b>1</b></div>
+</aside>
+<article>
+<nav><span>checkout /</span> shipping.js</nav>
+<div class="diff">
+<div><label>Before</label><code class="old">− total &gt; 50</code></div>
+<div><label>After</label><code class="new">+ total &gt;= 50</code></div>
+</div>
+<div class="note"><label>Line 5 · Review note</label><p>Add a test for a cart total of exactly $50.</p></div>
+<footer><span>Checkout review <i>⌄</i></span><strong>Send notes to chat →</strong></footer>
+</article>
+</section>
