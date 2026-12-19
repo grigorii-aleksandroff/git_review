@@ -1,0 +1,46 @@
+{
+  "manifestVersion": 2,
+  "id": "git-review",
+  "name": "git_review",
+  "version": "0.7.0",
+  "description": "Review Git changes across local repositories and send inline notes to a workspace chat.",
+  "engines": {
+    "orca": ">=1.4.314"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "changes",
+        "title": "git_review",
+        "icon": "code",
+        "entry": "index.html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "review",
+        "title": "git_review",
+        "filenames": ["git_review.orcareview"],
+        "entry": "diff.html",
+        "priority": "default",
+        "frame": "isolated"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

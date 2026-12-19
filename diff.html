@@ -1,0 +1,199 @@
+<!doctype html><meta charset="utf-8" /><style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    color-scheme: dark;
+    background: #1b1b1e;
+    color: #ddd;
+    font: 13px system-ui;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    background: #222226;
+    z-index: 4;
+    border-bottom: 1px solid #444;
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px;
+    flex-wrap: wrap;
+  }
+  #name {
+    flex: 1;
+    min-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  button,
+  select,
+  textarea {
+    font: inherit;
+    background: #34343b;
+    border: 1px solid #484851;
+    color: #eee;
+    border-radius: 5px;
+    padding: 5px 9px;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #465974;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  select {
+    max-width: 230px;
+  }
+  .primary {
+    background: #295fa9;
+    border-color: #4278ba;
+  }
+  section,
+  .row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  section {
+    background: #26262a;
+    color: #aaa;
+    padding: 5px 0;
+    font-size: 12px;
+  }
+  section b {
+    padding-left: 12px;
+    font-weight: 500;
+  }
+  .row > span {
+    display: grid;
+    grid-template-columns: 65px minmax(0, 1fr);
+    border-right: 1px solid #414145;
+    min-height: 21px;
+  }
+  code,
+  i {
+    font:
+      13px/21px 'JetBrains Mono',
+      'DejaVu Sans Mono',
+      monospace;
+  }
+  code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    padding: 0 6px;
+  }
+  i {
+    color: #999;
+    text-align: right;
+    background: #0002;
+    border-right: 1px solid #ffffff0f;
+    cursor: pointer;
+    font-size: 11px;
+    padding-right: 6px;
+    user-select: none;
+  }
+  i:before {
+    content: '+';
+    float: left;
+    width: 19px;
+    text-align: center;
+    color: #82b5ff;
+    font: bold 16px/21px system-ui;
+  }
+  i:hover:before,
+  .marked:before {
+    background: #2863b2;
+    color: white;
+    border-radius: 4px;
+  }
+  .row > span:hover {
+    box-shadow: inset 0 0 0 1px #729adb80;
+  }
+  .red {
+    background: #472328;
+  }
+  .green {
+    background: #213b2a;
+  }
+  .empty {
+    background: repeating-linear-gradient(
+      -45deg,
+      #1d1d21,
+      #1d1d21 4px,
+      #29292e 4px,
+      #29292e 5px
+    );
+  }
+  .kw {
+    color: #c6a0fa;
+  }
+  .var {
+    color: #96ceff;
+  }
+  .str {
+    color: #eaba96;
+  }
+  .comment {
+    color: #89b584;
+  }
+  .fn {
+    color: #f2d486;
+  }
+  aside,
+  article {
+    background: #242933;
+    border: 1px solid #425779;
+    border-radius: 6px;
+    margin: 6px;
+    padding: 9px;
+    overflow-wrap: anywhere;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    margin: 7px 0;
+    cursor: text;
+    resize: vertical;
+    background: #191b20;
+  }
+  article p {
+    white-space: pre-wrap;
+    margin: 6px 0;
+  }
+  article button,
+  aside button {
+    margin-right: 5px;
+  }
+  small {
+    color: #9bbff1;
+  }
+  #queue {
+    max-height: 34vh;
+    overflow: auto;
+  }
+  #status {
+    color: #abc8ff;
+    padding-left: 9px;
+  }
+  #status:empty {
+    display: none;
+  }
+</style>
+<header>
+  <nav>
+    <strong id="name"></strong><button id="review">Заметки</button
+    ><select id="chat" aria-label="Workspace chat"></select
+    ><button class="primary" id="all" disabled>Отправить все</button>
+  </nav>
+  <div id="status"></div>
+  <div id="queue" hidden></div>
+</header>
+<main></main>
+<script src="diff.js"></script>
