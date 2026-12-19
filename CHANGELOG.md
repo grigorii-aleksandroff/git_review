@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 (2026-12-19)
+
+- Hide and restore whole repositories in the sidebar. Visibility is saved per workspace. Individual folders cannot be hidden.
+- Pin hidden repositories to the bottom and place search above the toolbar.
+- Align file status and change counts on the right. Switch between tree and list using the new icons.
+
 ## 0.8.0 (2026-12-19)
 
 - Add a speech bubble icon and illustrated English and Russian guides.

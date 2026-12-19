@@ -35,6 +35,7 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   for (const cwd of [other, nested])
     execFileSync('git', ['init', '-q'], { cwd })
   writeFileSync(join(nested, 'only-here'), 'test')
+  mkdirSync(join(repo, 'src'))
   const api = {},
     panel = { id: 'a' }
   let editorVisible = false,
@@ -119,6 +120,11 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   assert.equal((await api.preview()).patch, '')
   assert.equal((await api.notes()).length, 3)
   await assert.rejects(api.open({ repo: '..', path: 'x' }))
+  const hide = { workspaceId: 'one', repo: 'app', hidden: true }
+  await assert.rejects(api.setRepoHidden({ ...hide, repo: join('app', 'src') }))
+  await assert.rejects(api.setRepoHidden({ ...hide, workspaceId: 'two' }))
+  assert.deepEqual(await api.setRepoHidden(hide), ['app'])
+  assert.deepEqual((await api.scan()).hiddenRepos, ['app'])
   active = 'two'
   await assert.rejects(api.notes())
   const second = await api.scan()
@@ -127,6 +133,14 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
     ['.', join('services', 'web')],
   )
   assert.deepEqual(second.orders, [])
+  assert.deepEqual(second.hiddenRepos, [])
+  await assert.rejects(
+    api.setRepoHidden({ workspaceId: 'two', repo: 'services', hidden: true }),
+  )
+  assert.deepEqual(
+    await api.setRepoHidden({ workspaceId: 'two', repo: '.', hidden: true }),
+    ['.'],
+  )
   assert.deepEqual(second.groups[0].files, [])
   const marker = join(other, 'review_page')
   writeFileSync(marker, 'existing file')
@@ -136,6 +150,9 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   assert.equal(second.groups[1].files[0].path, 'only-here')
   assert.deepEqual(await api.notes(), [])
   active = 'one'
+  assert.deepEqual((await api.scan()).hiddenRepos, ['app'])
+  assert.deepEqual(await api.setRepoHidden({ ...hide, hidden: false }), [])
+  assert.deepEqual((await api.scan()).hiddenRepos, [])
   assert.deepEqual((await api.scan()).orders, [['repos', sort.order]])
   assert.equal((await api.notes()).length, 3)
 })

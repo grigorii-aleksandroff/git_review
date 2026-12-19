@@ -16,10 +16,10 @@ You need Orca Desktop **1.4.314+**, Git and the Orca CLI on the desktop host. Te
 Run this in an Orca terminal to install from GitHub.
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.0
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.8.1
 ```
 
-Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.0/agent_review-0.8.0.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
+Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.8.1/agent_review-0.8.1.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
 
 ## From a diff to a chat
 
@@ -49,6 +49,7 @@ Check narrow screens.
 | To do this | Use |
 | --- | --- |
 | Keep a chat visible below the diff | Focus the upper split before opening your first file. The plugin reuses the visible `review_page` tab. |
+| Hide a repository | Hover over its heading and click the crossed-out eye. Restore it under **Hidden repositories → Show**. This only filters the sidebar. Pending notes still count toward **Send all**. |
 | Find a file across repositories | Filter by name or path. Switch between **Tree** and **List**. |
 | Move a repository or folder | Drag its heading above or below a sibling, or focus it and press **Alt + ↑/↓**. This only changes display order. |
 | Open or close a whole branch | Hover over a folder and click its double chevron. The toolbar also expands or collapses everything. |

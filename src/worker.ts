@@ -238,6 +238,20 @@ function session(orca, workspaceInfo) {
     await orca.storage.set(sortKey, [...orders])
     return true
   })
+  const hiddenKey = sortKey.replace('order-', 'hidden-')
+  register('setRepoHidden', async ({ workspaceId, repo, hidden }) => {
+    if (
+      workspaceId !== workspaceInfo.id ||
+      typeof hidden !== 'boolean' ||
+      !repos.includes(repo)
+    )
+      throw Error('Select a repository in the current workspace')
+    const names = new Set((await orca.storage.get(hiddenKey)) || [])
+    if (hidden) names.add(repo)
+    else names.delete(repo)
+    await orca.storage.set(hiddenKey, [...names])
+    return [...names]
+  })
   let scannedAt = 0
   register('scan', async ({ background } = {}) => {
     if (!background || Date.now() - scannedAt > 60000) {
@@ -259,6 +273,7 @@ function session(orca, workspaceInfo) {
       workspaceId: workspaceInfo.id,
       rootName: basename(root),
       rootPath: root,
+      hiddenRepos: (await orca.storage.get(hiddenKey)) || [],
       orders: (await orca.storage.get(sortKey)) || [],
     }
   })
@@ -376,6 +391,7 @@ export default function activate(orca) {
     'open',
     'tree',
     'sortFolders',
+    'setRepoHidden',
     'notes',
     'annotate',
     'removeNote',

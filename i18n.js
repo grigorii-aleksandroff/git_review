@@ -1,4 +1,8 @@
 const russian = {
+  Show: 'Показать',
+  'Hide repository': 'Скрыть репозиторий',
+  'Hidden repositories': 'Скрытые репозитории',
+
   'Drag to reorder or use Alt + ↑/↓':
     'Перетащите для сортировки или нажмите Alt + ↑/↓',
   'Copy path (Shift: relative to workspace)':
@@ -60,5 +64,6 @@ for (const node of document.querySelectorAll('button, input, [aria-label]')) {
     if (node.hasAttribute(attr))
       node.setAttribute(attr, tr(node.getAttribute(attr)))
   }
-  if (node.tagName === 'BUTTON') node.textContent = tr(node.textContent)
+  if (node.tagName === 'BUTTON' && !node.childElementCount)
+    node.textContent = tr(node.textContent)
 }

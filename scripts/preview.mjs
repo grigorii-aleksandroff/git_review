@@ -89,7 +89,7 @@ if (ru) {
 const dir = mkdtempSync(join(tmpdir(), 'review-preview-'))
 function frame(name) {
   const read = (f) => readFileSync(f, 'utf8')
-  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
+  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='setRepoHidden'){const names=new Set(fixtures.scan.hiddenRepos);if(p.hidden)names.add(p.repo);else names.delete(p.repo);return fixtures.scan.hiddenRepos=[...names]}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
   return read(name + '.html')
     .replace(
       '<script src="i18n.js"></script>',
@@ -118,6 +118,16 @@ try {
  const frame=diff.defaultView
  await frame.orca.plugin.changed({workspaceId:'demo',token:'visible'})
  if(frame.ack!=='visible')return
+ if(panel.querySelectorAll('.views button[aria-label][title] svg').length!==2)return
+ for(const toggle of panel.querySelectorAll('summary > .subtree')){
+   const count=toggle.parentElement.querySelector('small')
+   if(Math.abs(count.getBoundingClientRect().left-toggle.getBoundingClientRect().right-5)>1)return
+ }
+ const checkStatus=()=>[...panel.querySelectorAll('.fileRow')].every(row=>{
+   const status=row.querySelector('.copyPath + b[data-s]:last-child')
+   return status && status.getBoundingClientRect().left>status.previousElementSibling.getBoundingClientRect().right
+ })
+ if(!checkStatus())return
  const click=s=>panel.querySelector(s).click()
  const copied=[]
  panel.execCommand=cmd=>cmd==='copy' && copied.push(panel.activeElement.value)
@@ -126,7 +136,7 @@ try {
  if(panel.querySelector('details:not([open])')||copied.join('|')!=='/demo/shop/checkout|/demo/shop/checkout/src|/demo/shop/checkout/src/shipping.js')return
  click('#fold');if(panel.querySelector('details[open]'))return
  click('#expand');if(panel.querySelector('details:not([open])'))return
- click('#listView');if(panel.querySelector('.folder'))return
+ click('#listView');if(panel.querySelector('.folder')||!checkStatus())return
  panel.querySelector('.fileRow .copyPath').dispatchEvent(new MouseEvent('click',{shiftKey:true,cancelable:true,bubbles:true}))
  if(copied.at(-1)!=='checkout/src/shipping.js')return
  click('#treeView');click('.badge');if(!panel.querySelector('dialog[open] .entry'))return
@@ -155,6 +165,23 @@ try {
  if(panel.querySelector('.folder').dataset.name!=='tests')return
  await undo('.folder')
  if(panel.querySelector('.folder').dataset.name!=='src'||panel.querySelector('.repo').dataset.name!=='checkout')return
+ if(panel.querySelectorAll('.repo > .hideRepo').length!==3 || panel.querySelectorAll('.hideRepo').length!==3)return
+ click('.repo .hideRepo');await tick()
+ click('#listView');click('#refresh');await tick()
+ if(panel.querySelectorAll('.repo').length!==2 || panel.querySelector('[data-name="checkout"]'))return
+ if(!panel.querySelector('main + #hiddenRepos summary'))return
+ const pinned=()=>Math.abs(panel.querySelector('#hiddenRepos').getBoundingClientRect().bottom-panel.defaultView.innerHeight)<1
+ if(!pinned())return
+ const edges=[...panel.querySelectorAll('summary > small')].map(node=>node.getBoundingClientRect().right)
+ if(edges.length<3 || Math.max(...edges)-Math.min(...edges)>1)return
+ click('#hiddenRepos summary');click('.restoreRepo');await tick()
+ if(panel.querySelector('.repo').dataset.name!=='checkout'||panel.querySelector('#hiddenRepos details'))return
+ for(let i=0;i<3;i++){click('.hideRepo');await tick()}
+ if(!pinned()||panel.querySelector('.repo')||panel.querySelectorAll('.restoreRepo').length!==3)return
+ click('#hiddenRepos summary')
+ for(let i=0;i<3;i++){click('.restoreRepo');await tick()}
+ click('#treeView')
+ if(panel.querySelectorAll('.file').length!==8 || panel.querySelector('.folder .hideRepo'))return
  if(location.hash==='#notes'){
    click('#listView')
    diff.getElementById('review').click()

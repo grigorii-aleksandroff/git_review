@@ -267,7 +267,10 @@ function renderFiles(parent, leaves, prefix) {
     const split = flat ? f.path.lastIndexOf('/') + 1 : prefix.length
     const name = el(b, 'span', f.path.slice(split))
     if (flat && split) el(name, 'small', f.path.slice(0, split - 1), 'location')
-    el(b, 'b', f.status).dataset.s = f.status
+    const status = el(host, 'b', f.status)
+    status.dataset.s = f.status
+    status.onclick = () => b.click()
+    b.setAttribute('aria-label', b.title + ' · ' + f.status)
     b.onclick = async () => {
       by('msg').textContent = ''
       try {
@@ -384,11 +387,77 @@ async function refreshNotes() {
 }
 orca.plugin.on('notesChanged', () => refreshNotes().catch(fail))
 
+let hiddenRepos = new Set()
+let visibilityRevision = 0
+async function setRepoHidden(repo, hidden) {
+  if (saving) return
+  const id = workspaceId
+  saving = true
+  try {
+    const next = await request('setRepoHidden', {
+      workspaceId: id,
+      repo,
+      hidden,
+    })
+    if (id !== workspaceId) return
+    visibilityRevision++
+    hiddenRepos = new Set(next)
+    draw()
+  } catch (error) {
+    fail(error)
+  } finally {
+    saving = false
+  }
+}
+function hideButton(summary, repo) {
+  const button = el(summary, 'button', '', 'hideRepo')
+  button.title =
+    tr('Hide repository') + ' · ' + (repo === '.' ? rootName : repo)
+  button.setAttribute('aria-label', button.title)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(svg.namespaceURI, 'path')
+  path.setAttribute(
+    'd',
+    'M3 3L21 21M9 5Q17 3 22 12Q21 14 19 16M5 7Q3 9 2 12Q7 21 16 18M10 10A3 3 0 0 0 14 14',
+  )
+  svg.append(path)
+  button.append(svg)
+  button.onclick = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setRepoHidden(repo, true)
+  }
+}
+function drawHidden(repos) {
+  const section = by('hiddenRepos')
+  const wasOpen = section.firstElementChild?.open
+  section.replaceChildren()
+  if (!repos.length) return
+  const details = el(section, 'details')
+  details.open = !!wasOpen
+  const summary = el(details, 'summary')
+  el(summary, 'span', tr('Hidden repositories'))
+  el(summary, 'small', String(repos.length))
+  for (const { repo } of repos) {
+    const row = el(details, 'div')
+    const label = repo === '.' ? rootName : repo
+    el(row, 'span', label).title = label
+    const button = el(row, 'button', tr('Show'), 'restoreRepo')
+    button.setAttribute('aria-label', tr('Show') + ' · ' + label)
+    button.onclick = () => setRepoHidden(repo, false)
+  }
+}
+
 function draw() {
   clearDrag()
   main.replaceChildren()
   const q = by('filter').value.toLowerCase()
-  for (const g of sorted('repos', groups, (g) => g.repo)) {
+  const ordered = sorted('repos', groups, (g) => g.repo)
+  drawHidden(ordered.filter((g) => hiddenRepos.has(g.repo)))
+  for (const g of ordered) {
+    if (hiddenRepos.has(g.repo)) continue
     const files = g.files.filter((f) =>
       (f.repo + '/' + f.path).toLowerCase().includes(q),
     )
@@ -402,6 +471,7 @@ function draw() {
       files.length > 0,
     )
     sortable(p.previousElementSibling, 'repos', g.repo)
+    hideButton(p.previousElementSibling, g.repo)
     copyButton(p.previousElementSibling, g.repo)
     badge(
       p.parentElement.firstElementChild,
@@ -437,7 +507,9 @@ async function scan(background = false) {
   if (scanning || saving || dragging) return
   scanning = true
   try {
+    const revision = visibilityRevision
     const data = await request('scan', { background })
+    if (revision !== visibilityRevision) return
     if (saving || dragging) return
     if (data.workspaceId !== workspaceId) {
       workspaceId = data.workspaceId
@@ -453,6 +525,8 @@ async function scan(background = false) {
     }
     if (
       background &&
+      JSON.stringify(data.hiddenRepos || []) ===
+        JSON.stringify([...hiddenRepos]) &&
       JSON.stringify(data.orders || []) === JSON.stringify([...orders]) &&
       data.selected === selected &&
       JSON.stringify(data.groups) === JSON.stringify(groups)
@@ -460,6 +534,8 @@ async function scan(background = false) {
       return
     by('msg').textContent = ''
     if (!background) notes = await request('notes', {})
+    if (revision !== visibilityRevision) return
+    hiddenRepos = new Set(data.hiddenRepos || [])
     orders = new Map(data.orders || [])
     groups = data.groups
     selected = data.selected
@@ -495,6 +571,8 @@ by('fold').onclick = () => setAll(false)
 scan().catch(fail)
 
 orca.plugin.on('workspaceChanged', () => {
+  visibilityRevision++
+  hiddenRepos.clear()
   groups = []
   notes = []
   opened = ''
