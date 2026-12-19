@@ -255,7 +255,7 @@ function renderFiles(parent, leaves, prefix) {
   for (const f of leaves) {
     const host = el(parent, 'div', '', 'fileRow'),
       b = el(host, 'button', '', 'file'),
-      id = JSON.stringify([f.repo, f.staged, f.path])
+      id = JSON.stringify([f.repo, f.path])
     if (f.review) {
       const done = f.review === 'reviewed'
       const indicator = el(
@@ -357,7 +357,7 @@ function showList() {
   el(box, 'strong', tr('Notes · ') + rows.length)
   if (!box.open) box.showModal()
   for (const n of rows) {
-    const [repo, staged, path] = JSON.parse(n.id)
+    const [repo, path] = JSON.parse(n.id)
     const item = el(box, 'button', '', 'entry')
     el(
       item,
@@ -369,7 +369,7 @@ function showList() {
         n.line +
         (n.endLine > n.line ? '–' + n.endLine : '') +
         ' · ' +
-        (staged ? 'Staged' : 'Changes') +
+        tr('All Changes') +
         ' · ' +
         (n.side === 'old' ? tr('Before') : tr('After')),
     )
@@ -379,7 +379,6 @@ function showList() {
       try {
         await request('open', {
           repo,
-          staged,
           path,
           keys: expanded ? [...expanded] : null,
           focus: n.key,
@@ -399,10 +398,10 @@ async function refreshNotes() {
 }
 orca.plugin.on('reviewChanged', (event) => {
   if (event.workspaceId !== workspaceId) return
-  const [repo, staged, path] = JSON.parse(event.id)
+  const [repo, path] = JSON.parse(event.id)
   const file = groups
     .find((g) => g.repo === repo)
-    ?.files.find((f) => f.path === path && f.staged === staged)
+    ?.files.find((f) => f.path === path)
   if (file) {
     file.review = event.review
     draw()
@@ -501,21 +500,11 @@ function draw() {
       g.repo,
       notes.filter((n) => JSON.parse(n.id)[0] === g.repo),
     )
-    for (const staged of [false, true]) {
-      const rows = files.filter((f) => f.staged === staged)
-      if (!rows.length) continue
-      const key = g.repo + '/' + staged + '/'
-      const group = branch(
-        p,
-        staged ? 'Staged' : 'Changes',
-        rows.length,
-        key,
-        'group',
-        true,
-      )
-      if (flat) renderFiles(group, rows, '')
-      else tree(group, rows, '', key)
-    }
+    if (!files.length) continue
+    const key = g.repo + '/false/'
+    const group = branch(p, tr('All Changes'), files.length, key, 'group', true)
+    if (flat) renderFiles(group, files, '')
+    else tree(group, files, '', key)
   }
   updateButtons()
   showList()

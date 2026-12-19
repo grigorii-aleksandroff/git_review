@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-review",
   "name": "Multi-Repo Git Review",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "license": "MIT",
   "description": "Compare Git changes side by side across all repositories in one workspace. Comment on individual lines and send your notes together to an Orca chat of your choice.",
   "engines": {

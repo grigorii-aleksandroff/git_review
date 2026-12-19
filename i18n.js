@@ -1,4 +1,5 @@
 const russian = {
+  'All Changes': 'Все изменения',
   'Since review': 'После проверки',
   'Last review': 'Последняя проверка',
   'Previous change': 'Предыдущее изменение',

@@ -185,13 +185,12 @@ function edit(n) {
 function card(parent, n, summary) {
   const box = el(parent, 'article', '')
   box.style.gridColumn = '1/-1'
-  const [repo, staged, path] = JSON.parse(n.id)
+  const [repo, path] = JSON.parse(n.id)
   el(
     box,
     'small',
-    (summary
-      ? repo + '/' + path + ' · ' + (staged ? 'Staged' : 'Changes') + ' · '
-      : '') + label(n),
+    (summary ? repo + '/' + path + ' · ' + tr('All Changes') + ' · ' : '') +
+      label(n),
   )
   el(box, 'p', n.text)
   action(box, tr('Send'), () => send([n.key]), 'primary')
@@ -286,7 +285,7 @@ function foldRows() {
       for (let j = i - 3; j <= i + 3; j++) keep.add(j)
     }
   })
-  for (let i = 0; i < lines.length; ) {
+  for (let i = 0; i < lines.length;) {
     if (keep.has(i)) {
       i++
       continue
@@ -388,20 +387,12 @@ async function render(mode = since) {
     $('name').textContent = tr('Choose a file in Multi-Repo Git Review')
     return
   }
-  const [repo, staged, path] = JSON.parse(id)
+  const [repo, path] = JSON.parse(id)
   $('name').textContent = repo + '/' + path
   $('name').title = repo + '/' + path
   const labels = el(head, 'section')
-  el(
-    labels,
-    'b',
-    since
-      ? tr('Last review')
-      : staged
-        ? tr('Before · HEAD')
-        : tr('Before · index'),
-  )
-  el(labels, 'b', staged ? tr('After · index') : tr('After · working tree'))
+  el(labels, 'b', since ? tr('Last review') : tr('Before · HEAD'))
+  el(labels, 'b', tr('After · working tree'))
   let left = [],
     right = [],
     a = 0,

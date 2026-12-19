@@ -16,15 +16,15 @@ You need Orca Desktop **1.4.314+**, Git and the Orca CLI on the desktop host. Te
 Run this in an Orca terminal to install from GitHub.
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.9.0
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.10.0
 ```
 
-Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.9.0/agent_review-0.9.0.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
+Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.10.0/agent_review-0.10.0.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
 
 ## From a diff to a chat
 
 1. **Open the parent folder.** Select the speech bubble with − and + in the right sidebar. The plugin finds Git repositories in the root and nested folders. Use Refresh after adding a repository.
-2. **Choose the comparison.** **Changes** compares the Git index with the working copy. **Staged** compares HEAD with the index. A file can appear in both when only part of it is staged.
+2. **Choose a file.** All Changes lists each path once. Compare the last commit (HEAD) on the left with the current working tree on the right, including edits made after staging. The visible sidebar checks for updates every four seconds. With a note draft open, the editor prompts you to refresh manually.
 3. **Comment on code.** Select text across several lines in one column to open a comment box below the range. For one line, click **+** beside the line number on either side. Use **Save note** to keep reviewing, or choose a chat and click **Send** for that one comment.
 4. **Review the batch.** The bubbles beside files and repositories show pending notes. Click one to jump to a line. Open **Notes** in the comparison header to check the whole workspace before clicking **Send all**.
 
@@ -35,11 +35,11 @@ The selected chat receives a single message with the context for each note. For 
 ```text
 Git review
 
-checkout/src/shipping.js:5 (Changes, after)
+checkout/src/shipping.js:5 (All Changes, after)
 >   if (subtotal >= limit) return 0
 Add a test for a subtotal exactly at the limit.
 
-storefront/components/Cart.tsx:18 (Changes, after)
+storefront/components/Cart.tsx:18 (All Changes, after)
 > <Cart />
 Check narrow screens.
 ```
@@ -51,7 +51,7 @@ Check narrow screens.
 | Compare with the last review | Mark the file reviewed, then select **Since review** after more edits. The left column shows the previous review and the right column shows the current version. **Git diff** returns to the original comparison. |
 | Jump between edits | Use **↑ / ↓** above the diff to move between changed blocks. |
 | Reduce context | **Collapse unchanged** keeps three lines around edits and notes. Click a folded section to expand it or **Show all lines** to restore the full file. |
-| Track review progress | Click **Mark reviewed** above the diff. A green check marks that comparison. An orange arrow indicates a subsequent change. Review again to update the check or click **Reviewed** to clear it. Staged and working changes are tracked separately. |
+| Track review progress | Click **Mark reviewed** above the diff. A green check marks that comparison. An orange arrow indicates a subsequent change. Review again to update the check or click **Reviewed** to clear it. |
 | Keep a chat visible below the diff | Focus the upper split before opening your first file. The plugin reuses the visible `review_page` tab. |
 | Hide a repository | Hover over its heading and click the crossed-out eye. Restore it under **Hidden repositories → Show**. This only filters the sidebar. Pending notes still count toward **Send all**. |
 | Find a file across repositories | Filter by name or path. Switch between **Tree** and **List**. |

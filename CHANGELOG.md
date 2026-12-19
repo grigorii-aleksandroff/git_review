@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (2026-12-20)
+
+- Show each path once under All Changes and compare HEAD with the working tree.
+- Keep the same review open across staging and later edits. Refresh automatically while the sidebar is visible.
+- Carry existing notes and review snapshots into the unified file view. If both comparisons had snapshots, the last stored entry wins.
+
 ## 0.9.0 (2026-12-19)
 
 - Compare the current file with its last reviewed version using a compressed local snapshot.

@@ -156,24 +156,38 @@ async function session(orca, workspaceInfo) {
   function files(repo) {
     if (realpathSync(join(root, repo)) !== join(root, repo))
       throw Error('Repository path changed')
-    const rows = git(
-      repo,
-      'status',
-      '--porcelain=v1',
-      '--no-renames',
-      '-z',
-      '-uall',
-    )
-      .split('\0')
-      .filter(Boolean)
-    return rows.flatMap((row) => {
-      if (row.endsWith('/')) return []
-      if (
-        repo === '.' &&
-        row.startsWith('?? ') &&
-        [marker, 'git_review.orcareview'].includes(row.slice(3))
-      ) {
-        const candidate = join(root, row.slice(3))
+    const paths = new Map()
+    let hasHead = true
+    try {
+      git(repo, 'rev-parse', '--verify', '--quiet', 'HEAD')
+    } catch (error) {
+      if (error.status !== 1) throw error
+      hasHead = false
+    }
+    if (hasHead) {
+      const pairs = git(
+        repo,
+        'diff',
+        '--name-status',
+        '-z',
+        '--no-renames',
+        '--no-ext-diff',
+        '--no-textconv',
+        'HEAD',
+        '--',
+      ).split('\0')
+      for (let i = 0; i + 1 < pairs.length; i += 2)
+        paths.set(pairs[i + 1], pairs[i])
+    } else {
+      // Before the first commit every existing tracked file is new.
+      for (const path of git(repo, 'ls-files', '-z', '--cached').split('\0'))
+        if (path && existsSync(join(root, repo, path))) paths.set(path, 'A')
+    }
+    const others = git(repo, 'ls-files', '-z', '--others', '--exclude-standard')
+    for (const path of others.split('\0')) {
+      if (!path || path.endsWith('/')) continue
+      if (repo === '.' && [marker, 'git_review.orcareview'].includes(path)) {
+        const candidate = join(root, path)
         const stat = lstatSync(candidate)
         if (
           stat.isFile() &&
@@ -182,17 +196,11 @@ async function session(orca, workspaceInfo) {
             readFileSync(candidate, 'utf8'),
           )
         )
-          return []
+          continue
       }
-      const path = row.slice(3),
-        x = row[0],
-        y = row[1],
-        out = []
-      if (y !== ' ') out.push({ repo, path, staged: false, status: y })
-      if (x !== ' ' && x !== '?')
-        out.push({ repo, path, staged: true, status: x })
-      return out
-    })
+      if (!paths.has(path)) paths.set(path, '?')
+    }
+    return [...paths].map(([path, status]) => ({ repo, path, status, hasHead }))
   }
   const register = (method, fn) => {
     handlers[method] = fn
@@ -218,10 +226,23 @@ async function session(orca, workspaceInfo) {
   const suffix = createHash('sha256').update(root).digest('hex').slice(0, 32)
   const notesKey = 'notes-' + suffix
   const reviewKey = 'reviewed-' + suffix
+  // 0.9 stored separate [repo, staged, path] identifiers.
+  function fileId(id) {
+    const parts = JSON.parse(id)
+    return JSON.stringify([parts[0], parts.at(-1)])
+  }
   let notes = new Map(
-    ((await orca.storage.get(notesKey)) || []).map((n) => [n.key, n]),
+    ((await orca.storage.get(notesKey)) || []).map((n) => [
+      n.key,
+      { ...n, id: fileId(n.id) },
+    ]),
   )
-  let reviewed = new Map((await orca.storage.get(reviewKey)) || [])
+  let reviewed = new Map(
+    ((await orca.storage.get(reviewKey)) || []).map(([id, value]) => [
+      fileId(id),
+      value,
+    ]),
+  )
   const digest = (patch) => createHash('sha256').update(patch).digest('hex')
   function state(id, hash) {
     if (!reviewed.has(id)) return ''
@@ -243,8 +264,8 @@ async function session(orca, workspaceInfo) {
       hash !== digest(preview.patch)
     )
       throw Error('Refresh the comparison first')
-    const [repo, staged, path] = JSON.parse(id)
-    const file = files(repo).find((f) => f.staged === staged && f.path === path)
+    const [repo, path] = JSON.parse(id)
+    const file = files(repo).find((f) => f.path === path)
     if (!file || digest(readPatch(file)) !== hash)
       throw Error('File changed. Refresh the comparison first.')
     const next = new Map(reviewed)
@@ -329,7 +350,7 @@ async function session(orca, workspaceInfo) {
       'Git review\n\n' +
       batch
         .map((n) => {
-          const [repo, staged, path] = JSON.parse(n.id)
+          const [repo, path] = JSON.parse(n.id)
           return (
             repo +
             '/' +
@@ -338,7 +359,7 @@ async function session(orca, workspaceInfo) {
             n.line +
             (n.endLine > n.line ? '-' + n.endLine : '') +
             ' (' +
-            (staged ? 'Staged' : 'Changes') +
+            'All Changes' +
             ', ' +
             (n.side === 'old'
               ? n.since
@@ -408,7 +429,7 @@ async function session(orca, workspaceInfo) {
     refreshPreview(groups)
     for (const group of groups)
       for (const row of group.files) {
-        const id = JSON.stringify([row.repo, row.staged, row.path])
+        const id = JSON.stringify([row.repo, row.path])
         if (!reviewed.has(id)) continue
         try {
           row.review = state(
@@ -435,9 +456,9 @@ async function session(orca, workspaceInfo) {
     return true
   })
   function readPatch(row) {
-    const { repo, path, staged } = row
+    const { repo, path } = row
     let patch = ''
-    if (row.status === '?') {
+    if (row.status === '?' || !row.hasHead) {
       const stat = lstatSync(join(root, repo, path))
       if (
         realpathSync(join(root, repo, path)) !== join(root, repo, path) ||
@@ -464,7 +485,7 @@ async function session(orca, workspaceInfo) {
         '--no-color',
         '--no-renames',
         '-U4000000',
-        ...(staged ? ['--cached'] : []),
+        'HEAD',
         '--',
         path,
       )
@@ -473,10 +494,10 @@ async function session(orca, workspaceInfo) {
   }
   function refreshPreview(groups) {
     if (!selected) return
-    const [repo, staged, path] = JSON.parse(selected)
+    const [repo, path] = JSON.parse(selected)
     const group = groups.find((g) => g.repo === repo)
     if (group?.error) return
-    const row = group?.files.find((f) => f.path === path && f.staged === staged)
+    const row = group?.files.find((f) => f.path === path)
     const patch = row ? readPatch(row) : ''
     if (row && patch === preview.patch) return
     if (!row) selected = ''
@@ -509,9 +530,9 @@ async function session(orca, workspaceInfo) {
     })
     return received
   }
-  register('open', async ({ repo, path, staged, keys, focus = '' }) => {
+  register('open', async ({ repo, path, keys, focus = '' }) => {
     if (!repos.includes(repo)) throw Error('Refresh files')
-    const row = files(repo).find((f) => f.path === path && f.staged === staged)
+    const row = files(repo).find((f) => f.path === path)
     if (!row) throw Error('Refresh files')
     const patch = readPatch(row)
     const file = join(root, marker)
@@ -523,7 +544,7 @@ async function session(orca, workspaceInfo) {
     )
       throw Error('Review tab filename is already in use')
     expanded = keys
-    selected = JSON.stringify([repo, staged, path])
+    selected = JSON.stringify([repo, path])
     preview = { id: selected, patch, focus }
     if (await updateReview()) return true
     const active = await orca.host.call('workspace.readContext', {})

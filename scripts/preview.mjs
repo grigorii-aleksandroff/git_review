@@ -44,11 +44,10 @@ const groups = [
   files: paths.map((path, i) => ({
     path,
     repo,
-    staged: i === (repo === 'checkout' ? 3 : 2),
     status: i === (repo === 'checkout' ? 3 : 2) ? 'A' : 'M',
   })),
 }))
-const id = JSON.stringify(['checkout', false, 'src/shipping.js'])
+const id = JSON.stringify(['checkout', 'src/shipping.js'])
 const data = {
   scan: {
     groups,
@@ -71,7 +70,7 @@ const data = {
     },
     {
       key: '2',
-      id: JSON.stringify(['storefront', false, 'components/Cart.tsx']),
+      id: JSON.stringify(['storefront', 'components/Cart.tsx']),
       side: 'new',
       line: 18,
       code: '<Cart />',
@@ -149,7 +148,7 @@ try {
  await mark.onclick()
  if(mark.dataset.state!=='')return
  frame.orca.plugin.request=initial
- const notify=(path,review)=>panel.defaultView.orca.plugin.reviewChanged({id:JSON.stringify(['checkout',false,path]),workspaceId:'demo',review})
+ const notify=(path,review)=>panel.defaultView.orca.plugin.reviewChanged({id:JSON.stringify(['checkout',path]),workspaceId:'demo',review})
  notify('src/cart.js','changed')
  notify('src/shipping.js','reviewed')
  if(!panel.querySelector('.reviewState.changed')||!panel.querySelector('.reviewState.reviewed'))return
