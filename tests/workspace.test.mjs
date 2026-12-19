@@ -27,7 +27,7 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   writeFileSync(join(repo, 'sample file'), 'before\n')
   git('add', 'sample file')
   writeFileSync(join(repo, 'sample file'), 'after\n')
-  writeFileSync(join(repo, 'new'), 'new\n')
+  writeFileSync(join(repo, 'new'), 'new\n  next\nlast\n')
   const other = mkdtempSync(join(tmpdir(), 'git-review-other-'))
   t.after(() => rmSync(other, { recursive: true, force: true }))
   const nested = join(other, 'services', 'web')
@@ -43,40 +43,42 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   let active = 'one',
     opened
   const storage = new Map()
-  activate({
-    storage,
-    events: { on() {} },
-    panels: {
-      handle: (k, h) => (api[k] = (data = {}) => h(data, { panel })),
-      post(event, payload) {
-        if (event === 'changed' && payload.token) {
-          assert.equal(payload.workspaceId, active)
-          void api.reviewVisible({
-            token: editorVisible ? payload.token : 'stale',
-          })
-        }
-      },
-    },
-    host: {
-      call: async (method, p) => {
-        if (method === 'workspace.readContext') return { workspaceId: active }
-        if (method === 'workspace.list')
-          return {
-            workspaces: [
-              {
-                id: active,
-                path: active === 'one' ? root : other,
-                hostId: 'local',
-              },
-            ],
+  const restart = () =>
+    activate({
+      storage,
+      events: { on() {} },
+      panels: {
+        handle: (k, h) => (api[k] = (data = {}) => h(data, { panel })),
+        post(event, payload) {
+          if (event === 'changed' && payload.token) {
+            assert.equal(payload.workspaceId, active)
+            void api.reviewVisible({
+              token: editorVisible ? payload.token : 'stale',
+            })
           }
-        if (method === 'editor.open') {
-          opened = p
-          opens++
-        }
+        },
       },
-    },
-  })
+      host: {
+        call: async (method, p) => {
+          if (method === 'workspace.readContext') return { workspaceId: active }
+          if (method === 'workspace.list')
+            return {
+              workspaces: [
+                {
+                  id: active,
+                  path: active === 'one' ? root : other,
+                  hostId: 'local',
+                },
+              ],
+            }
+          if (method === 'editor.open') {
+            opened = p
+            opens++
+          }
+        },
+      },
+    })
+  restart()
   const files = (await api.scan()).groups[0].files
   assert.equal(files.length, 3)
   const sort = { workspaceId: 'one', scope: 'repos', order: ['app', 'tools'] }
@@ -107,14 +109,90 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
     })
   }
   assert.equal((await api.notes()).length, 3)
+  const fakeCli = join(root, 'fake-cli')
+  const delivery = join(root, 'delivery')
+  writeFileSync(
+    fakeCli,
+    `#!/usr/bin/env node
+const agents=[{kind:'chat',orcaSessionId:'test',hostId:'local',worktreeId:'one'}]
+if(process.argv[3]==='send')require('node:fs').writeFileSync(${JSON.stringify(delivery)},process.argv[5])
+console.log(JSON.stringify({ok:true,result:{agents}}))
+`,
+    { mode: 0o700 },
+  )
+  const original = process.env.ORCA_CLI_COMMAND
+  process.env.ORCA_CLI_COMMAND = fakeCli
+  try {
+    await api.open(files.find((f) => f.status === '?'))
+    const range = {
+      id: (await api.preview()).id,
+      side: 'new',
+      line: 1,
+      endLine: 3,
+      code: 'new\n  next\nlast',
+      text: 'Check this block',
+    }
+    await assert.rejects(api.annotate({ ...range, endLine: 2 }))
+    const note = await api.annotate(range)
+    restart()
+    await api.scan()
+    assert.deepEqual(
+      (await api.notes()).find((n) => n.key === note.key),
+      note,
+    )
+    await api.submitNotes({ chat: 'test', keys: [note.key] })
+    assert.equal(
+      readFileSync(delivery, 'utf8'),
+      'Git review\n\napp/new:1-3 (Changes, after)\n> new\n>   next\n> last\nCheck this block',
+    )
+    restart()
+    await api.scan()
+    assert.equal((await api.notes()).length, 3)
+  } finally {
+    if (original === undefined) delete process.env.ORCA_CLI_COMMAND
+    else process.env.ORCA_CLI_COMMAND = original
+  }
   const changed = files.find((f) => f.status === 'M' && !f.staged)
   editorVisible = false
   await api.open(changed)
   assert.equal(opens, 2, 'A closed review must reopen')
   editorVisible = true
+  const status = async () =>
+    (await api.scan()).groups[0].files.find(
+      (f) => f.path === changed.path && !f.staged,
+    )?.review
+  const mark = async (mark = true) =>
+    api.markReviewed({ ...(await api.preview()), mark })
+  assert.equal(await mark(), 'reviewed')
+  assert.equal(await status(), 'reviewed')
+  assert.equal(
+    (await api.scan()).groups[0].files.find((f) => f.staged).review,
+    undefined,
+  )
+  const before = await api.notes()
+  restart()
+  assert.equal(await status(), 'reviewed')
+  assert.deepEqual(await api.notes(), before)
+  await api.open(changed)
+  const saved = await api.preview()
+  assert.equal(saved.available, true)
+  assert.equal((await api.preview({ since: true })).patch, '')
   writeFileSync(join(repo, changed.path), 'changed again\n')
-  await api.scan()
-  assert.match((await api.preview()).patch, /changed again/)
+  await assert.rejects(mark(), /File changed/)
+  assert.equal(await status(), 'changed')
+  await assert.rejects(api.markReviewed({ ...saved, mark: true }), /Refresh/)
+  assert.equal((await api.preview()).review, 'changed')
+  assert.match((await api.preview()).patch, /-before\n\+changed again/)
+  assert.match(
+    (await api.preview({ since: true })).patch,
+    /-after\n\+changed again/,
+  )
+  assert.match((await api.preview()).patch, /-before\n/)
+  assert.equal(await mark(), 'reviewed')
+  assert.equal((await api.preview({ since: true })).patch, '')
+  assert.equal(await mark(false), '')
+  assert.equal((await api.preview()).available, false)
+  assert.equal(await status(), undefined)
   git('restore', '--worktree', '--', changed.path)
   assert.equal((await api.scan()).selected, '')
   assert.equal((await api.preview()).patch, '')
@@ -155,4 +233,9 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   assert.deepEqual((await api.scan()).hiddenRepos, [])
   assert.deepEqual((await api.scan()).orders, [['repos', sort.order]])
   assert.equal((await api.notes()).length, 3)
+  const [first, secondNote] = await api.notes()
+  await Promise.all([api.removeNote(first), api.removeNote(secondNote)])
+  restart()
+  await api.scan()
+  assert.equal((await api.notes()).length, 1)
 })

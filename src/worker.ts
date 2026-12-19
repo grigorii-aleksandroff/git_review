@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import {
   existsSync,
+  mkdtempSync,
+  rmSync,
   lstatSync,
   readFileSync,
   readdirSync,
@@ -8,8 +10,62 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, basename } from 'node:path'
-import { homedir } from 'node:os'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import { homedir, tmpdir } from 'node:os'
 import { randomUUID, createHash } from 'node:crypto'
+
+// The Git comparison includes full context. Recover exactly the right side shown.
+function rightSide(patch) {
+  const lines = []
+  let started = false,
+    finalNewline = true,
+    previous = ''
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('@@ ')) {
+      started = true
+      continue
+    }
+    if (!started) continue
+    if (line.startsWith('+') || line.startsWith(' ')) lines.push(line.slice(1))
+    if (line.startsWith('\\') && previous !== '-') finalNewline = false
+    previous = line[0]
+  }
+  return lines.join('\n') + (lines.length && finalNewline ? '\n' : '')
+}
+function compareReview(snapshot, patch) {
+  const before = gunzipSync(Buffer.from(snapshot, 'base64'), {
+    maxOutputLength: 4000000,
+  }).toString()
+  const after = rightSide(patch)
+  if (before === after) return ''
+  const dir = mkdtempSync(join(tmpdir(), 'orca-review-'))
+  try {
+    writeFileSync(join(dir, 'before'), before, { mode: 0o600 })
+    writeFileSync(join(dir, 'after'), after, { mode: 0o600 })
+    try {
+      return execFileSync(
+        'git',
+        [
+          'diff',
+          '--no-index',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-color',
+          '-U4000000',
+          '--',
+          'before',
+          'after',
+        ],
+        { cwd: dir, encoding: 'utf8', timeout: 5000, maxBuffer: 8000000 },
+      )
+    } catch (error) {
+      if (error.status === 1 && error.stdout) return error.stdout
+      throw error
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 function run(args) {
   const shim = join(homedir(), '.config', 'orca', 'linux-orca-cli-shim', 'orca')
@@ -66,7 +122,7 @@ function discover(root) {
   return repos
 }
 
-function session(orca, workspaceInfo) {
+async function session(orca, workspaceInfo) {
   const root = realpathSync(workspaceInfo.path)
   const marker = 'review_page'
   const workspace = 'path:' + root
@@ -143,46 +199,122 @@ function session(orca, workspaceInfo) {
   }
   register('chats', async () => chats())
   let preview = { id: '', patch: '' }
-  register('preview', async () => ({
-    ...preview,
-    workspaceId: workspaceInfo.id,
-  }))
+  register('preview', async ({ since = false } = {}) => {
+    const snapshot = reviewed.get(preview.id)?.snapshot
+    const available = !!snapshot && /^@@ -/m.test(preview.patch)
+    return {
+      ...preview,
+      available,
+      patch:
+        since && available
+          ? compareReview(snapshot, preview.patch)
+          : preview.patch,
+      hash: digest(preview.patch),
+      review: state(preview.id, digest(preview.patch)),
+      workspaceId: workspaceInfo.id,
+    }
+  })
 
-  const notes = new Map()
+  const suffix = createHash('sha256').update(root).digest('hex').slice(0, 32)
+  const notesKey = 'notes-' + suffix
+  const reviewKey = 'reviewed-' + suffix
+  let notes = new Map(
+    ((await orca.storage.get(notesKey)) || []).map((n) => [n.key, n]),
+  )
+  let reviewed = new Map((await orca.storage.get(reviewKey)) || [])
+  const digest = (patch) => createHash('sha256').update(patch).digest('hex')
+  function state(id, hash) {
+    if (!reviewed.has(id)) return ''
+    return (reviewed.get(id)?.hash ?? reviewed.get(id)) === hash
+      ? 'reviewed'
+      : 'changed'
+  }
+  async function saveNotes(next) {
+    await orca.storage.set(notesKey, [...next.values()])
+    notes = next
+    notify()
+  }
+  register('markReviewed', async ({ id, hash, mark }) => {
+    if (
+      !id ||
+      preview.id !== id ||
+      !/^@@ -/m.test(preview.patch) ||
+      typeof mark !== 'boolean' ||
+      hash !== digest(preview.patch)
+    )
+      throw Error('Refresh the comparison first')
+    const [repo, staged, path] = JSON.parse(id)
+    const file = files(repo).find((f) => f.staged === staged && f.path === path)
+    if (!file || digest(readPatch(file)) !== hash)
+      throw Error('File changed. Refresh the comparison first.')
+    const next = new Map(reviewed)
+    if (mark)
+      next.set(id, {
+        hash,
+        snapshot: gzipSync(rightSide(preview.patch)).toString('base64'),
+      })
+    else next.delete(id)
+    await orca.storage.set(reviewKey, [...next])
+    reviewed = next
+    const review = state(id, hash)
+    orca.panels.post('reviewChanged', {
+      workspaceId: workspaceInfo.id,
+      id,
+      review,
+    })
+    return review
+  })
 
   const list = () => Array.from(notes.values())
   function notify() {
     orca.panels.post('notesChanged', {})
   }
   register('notes', async () => list())
-  register('annotate', async ({ id, side, line, code, text, key }) => {
-    if (
-      id !== preview.id ||
-      !id ||
-      !['old', 'new'].includes(side) ||
-      !Number.isInteger(line) ||
-      line < 1 ||
-      typeof code !== 'string' ||
-      !text.trim() ||
-      text.length > 5000
-    )
-      throw Error('Check your note')
-    if (key && !notes.has(key)) throw Error('Note no longer exists')
-    const note = {
+  register(
+    'annotate',
+    async ({
       id,
       side,
+      since = false,
       line,
+      endLine = line,
       code,
-      text: text.trim(),
-      key: key || randomUUID(),
-    }
-    notes.set(note.key, note)
-    notify()
-    return note
-  })
+      text,
+      key,
+    }) => {
+      if (
+        id !== preview.id ||
+        !id ||
+        !['old', 'new'].includes(side) ||
+        !Number.isInteger(line) ||
+        line < 1 ||
+        !Number.isSafeInteger(endLine) ||
+        endLine < line ||
+        typeof code !== 'string' ||
+        code.split('\n').length !== endLine - line + 1 ||
+        !text.trim() ||
+        text.length > 5000
+      )
+        throw Error('Check your note')
+      if (key && !notes.has(key)) throw Error('Note no longer exists')
+      const note = {
+        id,
+        side,
+        line,
+        endLine,
+        since: !!since,
+        code,
+        text: text.trim(),
+        key: key || randomUUID(),
+      }
+      await saveNotes(new Map(notes).set(note.key, note))
+      return note
+    },
+  )
   register('removeNote', async ({ key }) => {
-    notes.delete(key)
-    notify()
+    const next = new Map(notes)
+    next.delete(key)
+    await saveNotes(next)
     return true
   })
   register('submitNotes', async ({ chat, keys }) => {
@@ -204,12 +336,20 @@ function session(orca, workspaceInfo) {
             path +
             ':' +
             n.line +
+            (n.endLine > n.line ? '-' + n.endLine : '') +
             ' (' +
             (staged ? 'Staged' : 'Changes') +
             ', ' +
-            (n.side === 'old' ? 'before' : 'after') +
+            (n.side === 'old'
+              ? n.since
+                ? 'last review'
+                : 'before'
+              : 'after') +
             ')\n> ' +
-            n.code.slice(0, 400) +
+            n.code
+              .split('\n')
+              .map((line) => line.slice(0, 400))
+              .join('\n> ') +
             '\n' +
             n.text
           )
@@ -218,12 +358,12 @@ function session(orca, workspaceInfo) {
     if (message.length > 25000) throw Error('Too many notes')
     const receipt = run(['agent', 'send', chat, message])
     if (!receipt) throw Error('No delivery confirmation')
-    keys.forEach((k) => notes.delete(k))
-    notify()
+    const next = new Map(notes)
+    keys.forEach((k) => next.delete(k))
+    await saveNotes(next)
     return true
   })
-  const sortKey =
-    'order-' + createHash('sha256').update(root).digest('hex').slice(0, 32)
+  const sortKey = 'order-' + suffix
   register('sortFolders', async ({ workspaceId, scope, order }) => {
     if (
       workspaceId !== workspaceInfo.id ||
@@ -266,6 +406,19 @@ function session(orca, workspaceInfo) {
       }
     })
     refreshPreview(groups)
+    for (const group of groups)
+      for (const row of group.files) {
+        const id = JSON.stringify([row.repo, row.staged, row.path])
+        if (!reviewed.has(id)) continue
+        try {
+          row.review = state(
+            id,
+            digest(id === preview.id ? preview.patch : readPatch(row)),
+          )
+        } catch {
+          row.review = 'changed'
+        }
+      }
     return {
       expanded,
       selected,
@@ -300,7 +453,8 @@ function session(orca, workspaceInfo) {
             .replace(/\n$/, '')
             .split('\n')
             .map((l) => '+' + l)
-            .join('\n')
+            .join('\n') +
+          (text.endsWith('\n') ? '\n' : '\n\\ No newline at end of file\n')
     } else {
       patch = git(
         repo,
@@ -309,7 +463,7 @@ function session(orca, workspaceInfo) {
         '--no-textconv',
         '--no-color',
         '--no-renames',
-        '-U50000',
+        '-U4000000',
         ...(staged ? ['--cached'] : []),
         '--',
         path,
@@ -380,6 +534,21 @@ function session(orca, workspaceInfo) {
     })
     return true
   })
+  // Serialize mutations so overlapping saves cannot overwrite each other.
+  let pending = Promise.resolve()
+  for (const name of [
+    'annotate',
+    'removeNote',
+    'submitNotes',
+    'markReviewed',
+  ]) {
+    const fn = handlers[name]
+    handlers[name] = (input) => {
+      const result = pending.then(() => fn(input))
+      pending = result.catch(() => {})
+      return result
+    }
+  }
   return handlers
 }
 
@@ -393,6 +562,7 @@ export default function activate(orca) {
     'sortFolders',
     'setRepoHidden',
     'notes',
+    'markReviewed',
     'annotate',
     'removeNote',
     'submitNotes',
@@ -418,6 +588,6 @@ export default function activate(orca) {
       if (method === 'scan' || method === 'preview') bindings.set(panel.id, id)
       if (bindings.get(panel.id) !== id)
         throw Error('Refresh the active workspace')
-      return sessions.get(id)[method](input)
+      return (await sessions.get(id))[method](input)
     })
 }

@@ -13,7 +13,8 @@
     flex-direction: column;
     overflow: hidden;
   }
-  header, #msg {
+  header,
+  #msg {
     flex: none;
   }
   main {
@@ -411,6 +412,18 @@
   .restoreRepo {
     color: #97c8ff;
     font-size: 12px;
+  }
+  .fileRow .reviewState {
+    flex: none;
+    color: #81e6b6;
+    font-size: 16px;
+    padding: 0 4px;
+  }
+  .fileRow .reviewState.changed {
+    color: #ffc270;
+  }
+  .fileRow:has(.reviewState.changed) {
+    box-shadow: inset 3px 0 #ffc270;
   }
 </style>
 <header>

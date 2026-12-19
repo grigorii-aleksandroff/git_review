@@ -16,7 +16,12 @@ function msg(t) {
   $('status').textContent = t
 }
 function label(n) {
-  return (n.side === 'old' ? tr('Before') : tr('After')) + ' · ' + n.line
+  return (
+    (n.side === 'old' ? tr('Before') : tr('After')) +
+    ' · ' +
+    n.line +
+    (n.endLine > n.line ? '–' + n.endLine : '')
+  )
 }
 function pos(n) {
   return n.side + ':' + n.line
@@ -65,15 +70,81 @@ async function send(keys) {
     busy = false
   }
 }
+function rangeRows(n) {
+  const part = []
+  for (let i = n.line; i <= (n.endLine ?? n.line); i++) {
+    const row = rows.get(n.side + ':' + i)
+    if (!row) return []
+    part.push(row)
+  }
+  return part
+}
+function rowAt(node) {
+  const element = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node
+  return element?.closest?.('main .row > span > code')?.parentElement
+    ?.reviewLine
+}
+const mainPane = document.querySelector('main')
+let selectionStart
+mainPane.addEventListener('mousedown', (event) => {
+  selectionStart = event.button === 0 ? rowAt(event.target) : null
+  if (selectionStart) mainPane.dataset.selecting = selectionStart.side
+})
+function endSelection() {
+  selectionStart = null
+  delete mainPane.dataset.selecting
+}
+window.addEventListener('blur', endSelection)
+window.addEventListener('mouseup', (event) => {
+  const start = selectionStart
+  const selection = window.getSelection()
+  const finish = rowAt(selection?.focusNode) || rowAt(event.target)
+  endSelection()
+  if (
+    !start ||
+    !finish ||
+    selection?.isCollapsed ||
+    start.id !== current ||
+    start.side !== finish.side ||
+    start.line === finish.line
+  )
+    return
+  const n = {
+    id: current,
+    since,
+    side: start.side,
+    line: Math.min(start.line, finish.line),
+    endLine: Math.max(start.line, finish.line),
+  }
+  const part = rangeRows(n)
+  if (!part.length || part.some((r) => r.cell.parentElement.hidden)) {
+    msg(tr('Select consecutive lines in one column'))
+    return
+  }
+  n.code = part.map((r) => r.code).join('\n')
+  selection.removeAllRanges()
+  edit(n)
+})
 function edit(n) {
-  const r = rows.get(pos(n))
+  const part = rangeRows(n)
+  const r = part.at(-1)
   if (!r || n.id !== current) return
-  const existing = r.cell.querySelector('aside')
+  const existing = [...r.cell.querySelectorAll('aside')].find(
+    (a) =>
+      a.dataset.start === String(n.line) && a.dataset.key === (n.key || ''),
+  )
   if (existing) {
     existing.querySelector('textarea').focus()
     return
   }
   const form = el(r.cell, 'aside', '')
+  form.dataset.start = String(n.line)
+  form.dataset.key = n.key || ''
+  for (const row of part) row.cell.classList.add('selectedLines')
+  function closeForm() {
+    form.remove()
+    for (const row of part) row.cell.classList.remove('selectedLines')
+  }
   form.style.gridColumn = '1/-1'
   el(form, 'small', label(n))
   const input = el(form, 'textarea', n.text || '')
@@ -93,7 +164,7 @@ function edit(n) {
     form.dataset.saving = '1'
     try {
       const saved = await ask('annotate', { ...n, text: input.value })
-      form.remove()
+      closeForm()
       if (now) await send([saved.key])
       else await sync()
     } finally {
@@ -102,9 +173,9 @@ function edit(n) {
   }
   action(form, tr('Send'), () => submit(true), 'primary')
   action(form, tr('Save note'), () => submit(false))
-  action(form, tr('Cancel'), () => form.remove())
+  action(form, tr('Cancel'), closeForm)
   input.onkeydown = (e) => {
-    if (e.key === 'Escape') form.remove()
+    if (e.key === 'Escape') closeForm()
     if (e.ctrlKey && e.key === 'Enter')
       submit(false).catch((e) => msg(String(e)))
   }
@@ -141,10 +212,11 @@ async function sync() {
     .forEach((e) => e.classList.remove('marked'))
   for (const n of notes) {
     card($('queue'), n, true)
-    const r = rows.get(pos(n))
-    if (n.id === current && r && r.code === n.code) {
-      r.cell.firstChild.classList.add('marked')
-      card(r.cell, n, false)
+    if (n.id !== current || (n.side === 'old' && !!n.since !== since)) continue
+    const part = rangeRows(n)
+    if (part.length && part.map((r) => r.code).join('\n') === n.code) {
+      for (const row of part) row.cell.firstChild.classList.add('marked')
+      card(part.at(-1).cell, n, false)
     }
   }
 }
@@ -177,20 +249,139 @@ const visibility = new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting
 })
 visibility.observe(document.documentElement)
-let seq = 0
-async function render() {
-  const revision = ++seq
-  const { id, patch, focus, workspaceId } = await orca.plugin.request(
-    'preview',
-    {},
+let since = false,
+  compact = false,
+  hunks = [],
+  cursor = -1
+function navigate(step) {
+  if (!hunks.length) return
+  hunks[cursor]?.classList.remove('jump')
+  cursor =
+    cursor < 0
+      ? step > 0
+        ? 0
+        : hunks.length - 1
+      : (cursor + step + hunks.length) % hunks.length
+  const target = hunks[cursor]
+  target.classList.add('jump')
+  target.style.scrollMarginTop =
+    document.querySelector('header').offsetHeight + 12 + 'px'
+  target.scrollIntoView({ block: 'start' })
+  $('counter').textContent = cursor + 1 + ' / ' + hunks.length
+}
+function foldRows() {
+  const lines = [...mainPane.querySelectorAll('.row')]
+  mainPane.querySelectorAll('.gap').forEach((e) => e.remove())
+  lines.forEach((line) => (line.hidden = false))
+  $('foldContext').textContent = tr(
+    compact ? 'Show all lines' : 'Collapse unchanged',
   )
+  if (!compact) return
+  const keep = new Set()
+  lines.forEach((line, i) => {
+    if (
+      line.dataset.change ||
+      line.querySelector('.marked,aside,.selectedLines')
+    ) {
+      for (let j = i - 3; j <= i + 3; j++) keep.add(j)
+    }
+  })
+  for (let i = 0; i < lines.length; ) {
+    if (keep.has(i)) {
+      i++
+      continue
+    }
+    const start = i
+    while (i < lines.length && !keep.has(i)) i++
+    const hidden = lines.slice(start, i)
+    if (hidden.length < 2) continue
+    const gap = document.createElement('button')
+    gap.className = 'gap'
+    gap.textContent = '↕ ' + tr('Show unchanged lines') + ' · ' + hidden.length
+    hidden[0].before(gap)
+    hidden.forEach((line) => (line.hidden = true))
+    gap.onclick = () => {
+      hidden.forEach((line) => (line.hidden = false))
+      gap.remove()
+    }
+  }
+}
+$('prev').onclick = () => navigate(-1)
+$('next').onclick = () => navigate(1)
+$('foldContext').onclick = () => {
+  compact = !compact
+  foldRows()
+}
+function switchMode(value) {
+  if (mainPane.querySelector('aside')) {
+    msg(tr('Save or cancel your note first'))
+    return
+  }
+  render(value).catch((e) => msg(String(e)))
+}
+$('gitMode').onclick = () => switchMode(false)
+$('since').onclick = () => switchMode(true)
+let seq = 0
+async function render(mode = since) {
+  const revision = ++seq
+  const { id, patch, focus, workspaceId, hash, review, available } =
+    await orca.plugin.request('preview', { since: mode === true })
   if (revision !== seq) return
+  since = mode === true && !!available
+  if (since && id !== current) return render(false)
+  $('tools').hidden = !id
+  $('gitMode').setAttribute('aria-pressed', String(!since))
+  $('since').setAttribute('aria-pressed', String(since))
+  $('since').disabled = !available
+  $('since').title = tr(
+    available ? 'Since review' : 'Mark reviewed to enable comparison',
+  )
+  hunks = []
+  cursor = -1
   reviewWorkspace = workspaceId
   const head = document.querySelector('header'),
     main = document.querySelector('main')
   main.replaceChildren()
   rows.clear()
   current = id
+  const mark = $('mark')
+  mark.hidden = !id || (!since && !/^@@ -/m.test(patch))
+  function display(value) {
+    mark.dataset.state = value || ''
+    mark.textContent =
+      value === 'reviewed'
+        ? '✓ ' + tr('Reviewed')
+        : value === 'changed'
+          ? '↻ ' + tr('Changed since review')
+          : tr('Mark reviewed')
+    mark.title =
+      value === 'reviewed' ? tr('Mark unreviewed') : tr('Mark reviewed')
+    mark.setAttribute('aria-pressed', String(value === 'reviewed'))
+  }
+  display(review)
+  mark.disabled = false
+  mark.onclick = async () => {
+    mark.disabled = true
+    try {
+      const value = await ask('markReviewed', {
+        id,
+        hash,
+        mark: mark.dataset.state !== 'reviewed',
+      })
+      if (revision === seq) {
+        display(value)
+        $('since').disabled = !value
+        $('since').title = tr(
+          value ? 'Since review' : 'Mark reviewed to enable comparison',
+        )
+        if (since && !mainPane.querySelector('aside')) await render(false)
+      }
+    } catch (error) {
+      msg(String(error))
+    } finally {
+      mark.disabled = false
+    }
+  }
   head.querySelector('section')?.remove()
   msg('')
   if (!id) {
@@ -201,7 +392,15 @@ async function render() {
   $('name').textContent = repo + '/' + path
   $('name').title = repo + '/' + path
   const labels = el(head, 'section')
-  el(labels, 'b', staged ? tr('Before · HEAD') : tr('Before · index'))
+  el(
+    labels,
+    'b',
+    since
+      ? tr('Last review')
+      : staged
+        ? tr('Before · HEAD')
+        : tr('Before · index'),
+  )
   el(labels, 'b', staged ? tr('After · index') : tr('After · working tree'))
   let left = [],
     right = [],
@@ -210,6 +409,10 @@ async function render() {
     start = false
   function row(l, r, changed) {
     const line = el(main, 'div', '', 'row')
+    if (changed) {
+      if (!line.previousElementSibling?.dataset.change) hunks.push(line)
+      line.dataset.change = '1'
+    }
     for (const [cell, css] of [
       [l, 'red'],
       [r, 'green'],
@@ -218,10 +421,12 @@ async function render() {
       if (cell) {
         const n = {
           id,
+          since,
           line: cell[0],
           code: cell[1],
           side: css === 'red' ? 'old' : 'new',
         }
+        span.reviewLine = n
         const plus = el(span, 'i', cell[0])
         plus.title = tr('Add a note · ') + label(n)
         plus.tabIndex = 0
@@ -259,8 +464,16 @@ async function render() {
     }
   }
   flush()
-  if (!start) main.textContent = tr('No text changes to display')
+  $('counter').textContent = '0 / ' + hunks.length
+  $('prev').disabled = $('next').disabled = !hunks.length
+  $('foldContext').disabled = !hunks.length
+  if (!start)
+    main.textContent = tr(
+      since ? 'No changes since review' : 'No text changes to display',
+    )
   await sync()
+  if (revision !== seq) return
+  foldRows()
   window.scrollTo(0, 0)
   const target = notes.find((n) => n.key === focus && n.id === id)
   if (target) rows.get(pos(target))?.cell.scrollIntoView({ block: 'center' })

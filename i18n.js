@@ -1,4 +1,21 @@
 const russian = {
+  'Since review': 'После проверки',
+  'Last review': 'Последняя проверка',
+  'Previous change': 'Предыдущее изменение',
+  'Next change': 'Следующее изменение',
+  'Show all lines': 'Все строки',
+  'Show unchanged lines': 'Показать неизменённые строки',
+  'Collapse unchanged': 'Свернуть неизменённые',
+  'Save or cancel your note first': 'Сначала сохраните или отмените заметку',
+  'Mark reviewed to enable comparison': 'Сначала отметьте файл просмотренным',
+  'No changes since review': 'После проверки изменений нет',
+
+  'Select consecutive lines in one column':
+    'Выделите соседние строки в одной колонке',
+  'Mark reviewed': 'Отметить просмотренным',
+  Reviewed: 'Просмотрено',
+  'Mark unreviewed': 'Снять отметку',
+  'Changed since review': 'Изменён после проверки',
   Show: 'Показать',
   'Hide repository': 'Скрыть репозиторий',
   'Hidden repositories': 'Скрытые репозитории',
@@ -23,7 +40,8 @@ const russian = {
   Edit: 'Изменить',
   Delete: 'Удалить',
   'Notes · ': 'Заметки · ',
-  'Choose a file in Multi-Repo Git Review': 'Выбери файл в Multi-Repo Git Review',
+  'Choose a file in Multi-Repo Git Review':
+    'Выбери файл в Multi-Repo Git Review',
   'Before · HEAD': 'Было · HEAD',
   'Before · index': 'Было · индекс',
   'After · index': 'Стало · индекс',

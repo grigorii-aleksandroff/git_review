@@ -256,6 +256,17 @@ function renderFiles(parent, leaves, prefix) {
     const host = el(parent, 'div', '', 'fileRow'),
       b = el(host, 'button', '', 'file'),
       id = JSON.stringify([f.repo, f.staged, f.path])
+    if (f.review) {
+      const done = f.review === 'reviewed'
+      const indicator = el(
+        host,
+        'span',
+        done ? '✓' : '↻',
+        'reviewState ' + f.review,
+      )
+      indicator.title = done ? tr('Reviewed') : tr('Changed since review')
+      indicator.setAttribute('aria-label', indicator.title)
+    }
     badge(
       host,
       id,
@@ -356,6 +367,7 @@ function showList() {
         path +
         ':' +
         n.line +
+        (n.endLine > n.line ? '–' + n.endLine : '') +
         ' · ' +
         (staged ? 'Staged' : 'Changes') +
         ' · ' +
@@ -385,6 +397,17 @@ async function refreshNotes() {
   notes = await request('notes', {})
   draw()
 }
+orca.plugin.on('reviewChanged', (event) => {
+  if (event.workspaceId !== workspaceId) return
+  const [repo, staged, path] = JSON.parse(event.id)
+  const file = groups
+    .find((g) => g.repo === repo)
+    ?.files.find((f) => f.path === path && f.staged === staged)
+  if (file) {
+    file.review = event.review
+    draw()
+  }
+})
 orca.plugin.on('notesChanged', () => refreshNotes().catch(fail))
 
 let hiddenRepos = new Set()

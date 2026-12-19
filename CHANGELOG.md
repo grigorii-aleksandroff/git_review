@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (2026-12-19)
+
+- Compare the current file with its last reviewed version using a compressed local snapshot.
+- Jump between changes and collapse unchanged lines with three lines of context.
+- Select code across multiple lines on either side to send one note with the range and quoted lines.
+- Keep saved notes and quoted lines in local workspace storage until sent or deleted.
+- Mark a comparison reviewed and flag subsequent changes separately for staged and working files.
+
 ## 0.8.2 (2026-12-19)
 
 - Rename agent_review to Multi-Repo Git Review. The GitHub repository, plugin ID and review_page tab stay the same.

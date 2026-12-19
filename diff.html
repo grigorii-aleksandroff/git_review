@@ -185,12 +185,72 @@
   #status:empty {
     display: none;
   }
+  #mark[data-state='reviewed'] {
+    color: #81e6b6;
+    border-color: #37745a;
+  }
+  #mark[data-state='changed'] {
+    color: #ffc270;
+    border-color: #aa7330;
+  }
+  main[data-selecting='old'] .row > span:last-child,
+  main[data-selecting='new'] .row > span:first-child,
+  main[data-selecting] aside,
+  main[data-selecting] article {
+    user-select: none;
+  }
+  .row > span.selectedLines > code,
+  .row > span.selectedLines > i {
+    background: rgba(82, 153, 255, 0.28);
+  }
+  .row > span > code::selection,
+  .row > span > code *::selection {
+    background: #4168a5;
+    color: white;
+  }
+  .row[hidden],
+  #tools[hidden] {
+    display: none;
+  }
+  #tools {
+    padding-top: 0;
+  }
+  #tools [aria-pressed='true'] {
+    background: #365787;
+  }
+  #counter {
+    font-variant-numeric: tabular-nums;
+    color: #c1cde0;
+  }
+  .gap {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    color: #a8c9ff;
+    background: #232f43;
+  }
+  .row.jump {
+    outline: 2px solid #78abff;
+    outline-offset: -2px;
+  }
 </style>
 <header>
   <nav>
-    <strong id="name"></strong><button id="review">Notes</button
+    <strong id="name"></strong><button id="mark" hidden></button
+    ><button id="review">Notes</button
     ><select id="chat" aria-label="Workspace chat"></select
     ><button class="primary" id="all" disabled>Send all</button>
+  </nav>
+  <nav id="tools" hidden>
+    <button id="gitMode">Git diff</button
+    ><button id="since">Since review</button>
+    <button id="prev" title="Previous change" aria-label="Previous change">
+      ↑
+    </button>
+    <span id="counter"></span>
+    <button id="next" title="Next change" aria-label="Next change">↓</button>
+    <button id="foldContext">Collapse unchanged</button>
   </nav>
   <div id="status"></div>
   <div id="queue" hidden></div>

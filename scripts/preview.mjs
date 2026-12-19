@@ -58,7 +58,7 @@ const data = {
     expanded: null,
     selected: id,
   },
-  preview: { id, patch: sample },
+  preview: { id, patch: sample, workspaceId: 'demo' },
   chats: [{ title: 'Checkout review', id: 'a0b2c4' }],
   notes: [
     {
@@ -89,7 +89,7 @@ if (ru) {
 const dir = mkdtempSync(join(tmpdir(), 'review-preview-'))
 function frame(name) {
   const read = (f) => readFileSync(f, 'utf8')
-  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='setRepoHidden'){const names=new Set(fixtures.scan.hiddenRepos);if(p.hidden)names.add(p.repo);else names.delete(p.repo);return fixtures.scan.hiddenRepos=[...names]}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
+  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='markReviewed')return p.mark?'reviewed':'';if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='setRepoHidden'){const names=new Set(fixtures.scan.hiddenRepos);if(p.hidden)names.add(p.repo);else names.delete(p.repo);return fixtures.scan.hiddenRepos=[...names]}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
   return read(name + '.html')
     .replace(
       '<script src="i18n.js"></script>',
@@ -116,8 +116,43 @@ try {
  const [diff,panel]=[...document.querySelectorAll('iframe')].map(e=>e.contentDocument)
  if(!diff.querySelector('main article')||panel.querySelectorAll('.file').length!==8)return
  const frame=diff.defaultView
+ window.onunhandledrejection=e=>document.title=e.reason.message;window.onerror=m=>document.title=m
  await frame.orca.plugin.changed({workspaceId:'demo',token:'visible'})
  if(frame.ack!=='visible')return
+ const changeButton=id=>diff.getElementById(id).click()
+ document.title='test-next';changeButton('next')
+ if(!diff.querySelector('.row.jump')||!diff.getElementById('counter').textContent.startsWith('1 /'))return
+ document.title='test-prev';changeButton('prev')
+ if(diff.getElementById('counter').textContent.startsWith('1 /'))return
+ const lines=diff.querySelectorAll('.row > span:last-child > code')
+ lines[1].dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))
+ frame.getSelection().setBaseAndExtent(lines[1],0,lines[5],1)
+ lines[5].dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))
+ if(diff.activeElement.tagName!=='TEXTAREA'||diff.querySelectorAll('.selectedLines').length!==5||!diff.querySelector('aside small').textContent.includes('2–6'))return
+ diff.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+ if(diff.querySelector('.selectedLines'))return
+ const mark=diff.querySelector('#mark')
+ await mark.onclick()
+ if(mark.dataset.state!=='reviewed')return
+ const initial=frame.orca.plugin.request
+ frame.orca.plugin.request=async(k,p)=>k==='preview'?{...await initial(k,p),available:true,review:'reviewed',patch:p.since?'@@ -1,13 +1,13 @@'+String.fromCharCode(10)+[...Array(12).fill(' same'),'-before','+after'].join(String.fromCharCode(10)):(await initial(k,p)).patch}:initial(k,p)
+ document.title='test-since';changeButton('since')
+ await new Promise(resolve=>setTimeout(resolve,10))
+ if(diff.getElementById('since').getAttribute('aria-pressed')!=='true'||!diff.querySelector('.red'))return
+ document.title='test-foldContext';changeButton('foldContext')
+ if(!diff.querySelector('.row[hidden]'))return
+ diff.querySelector('.gap').click()
+ if(diff.querySelector('.row[hidden]'))return
+ document.title='test-foldContext';changeButton('foldContext')
+ document.title='test-gitMode';changeButton('gitMode')
+ await new Promise(resolve=>setTimeout(resolve,10))
+ await mark.onclick()
+ if(mark.dataset.state!=='')return
+ frame.orca.plugin.request=initial
+ const notify=(path,review)=>panel.defaultView.orca.plugin.reviewChanged({id:JSON.stringify(['checkout',false,path]),workspaceId:'demo',review})
+ notify('src/cart.js','changed')
+ notify('src/shipping.js','reviewed')
+ if(!panel.querySelector('.reviewState.changed')||!panel.querySelector('.reviewState.reviewed'))return
  if(panel.querySelectorAll('.views button[aria-label][title] svg').length!==2)return
  for(const toggle of panel.querySelectorAll('summary > .subtree')){
    const count=toggle.parentElement.querySelector('small')
@@ -187,6 +222,7 @@ try {
    diff.getElementById('review').click()
    if(diff.querySelectorAll('#queue article').length!==2 || diff.getElementById('queue').hidden)return
  }
+ notify('src/cart.js','changed');notify('src/shipping.js','reviewed');await mark.onclick()
  document.title='PASS'
  },100)</script>`,
   )
