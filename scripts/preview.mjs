@@ -10,12 +10,12 @@ const sample = `@@ -1,17 +1,20 @@
    const { subtotal, destination } = cart
 -  const limit = 50
 +  const limit = freeShippingLimit(destination)
-${" "}
+${' '}
 -  if (subtotal > limit) return 0
 +  if (subtotal >= limit) return 0
    return shippingRate(destination)
  }
-${" "}
+${' '}
 +function freeShippingLimit(country) {
 +  return country === 'CA' ? 75 : 50
 +}
@@ -79,10 +79,17 @@ const data = {
     },
   ],
 }
+const ru = process.argv.includes('--ru')
+if (ru) {
+  data.notes[0].text =
+    'Добавь тест для суммы заказа, равной порогу бесплатной доставки.'
+  data.notes[1].text = 'Проверь корзину на узком экране.'
+  data.chats[0].title = 'Ревью корзины'
+}
 const dir = mkdtempSync(join(tmpdir(), 'review-preview-'))
 function frame(name) {
   const read = (f) => readFileSync(f, 'utf8')
-  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(){},request:async (k,p)=>{if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
+  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
   return read(name + '.html')
     .replace(
       '<script src="i18n.js"></script>',
@@ -108,6 +115,9 @@ try {
  <script>window.onload=()=>setTimeout(async ()=>{
  const [diff,panel]=[...document.querySelectorAll('iframe')].map(e=>e.contentDocument)
  if(!diff.querySelector('main article')||panel.querySelectorAll('.file').length!==8)return
+ const frame=diff.defaultView
+ await frame.orca.plugin.changed({workspaceId:'demo',token:'visible'})
+ if(frame.ack!=='visible')return
  const click=s=>panel.querySelector(s).click()
  const copied=[]
  panel.execCommand=cmd=>cmd==='copy' && copied.push(panel.activeElement.value)
@@ -145,6 +155,11 @@ try {
  if(panel.querySelector('.folder').dataset.name!=='tests')return
  await undo('.folder')
  if(panel.querySelector('.folder').dataset.name!=='src'||panel.querySelector('.repo').dataset.name!=='checkout')return
+ if(location.hash==='#notes'){
+   click('#listView')
+   diff.getElementById('review').click()
+   if(diff.querySelectorAll('#queue article').length!==2 || diff.getElementById('queue').hidden)return
+ }
  document.title='PASS'
  },100)</script>`,
   )
@@ -158,15 +173,19 @@ try {
     '--window-size=1440,900',
     '--virtual-time-budget=700',
   ]
-  const launch = (...args) =>
-    execFileSync(
-      process.env.CHROME || 'google-chrome',
-      [...flags, ...args, 'file://' + page],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    )
-  assert.match(launch('--dump-dom'), /<title>PASS<\/title>/)
-  if (process.argv.includes('--capture'))
-    launch('--screenshot=' + join(process.cwd(), 'docs/images/review.png'))
+  for (const view of ['review', 'notes']) {
+    const launch = (...args) =>
+      execFileSync(
+        process.env.CHROME || 'google-chrome',
+        [...flags, ...args, 'file://' + page + '#' + view],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      )
+    assert.match(launch('--dump-dom'), /<title>PASS<\/title>/)
+    if (process.argv.includes('--capture')) {
+      const file = view + (ru ? '-ru' : '') + '.png'
+      launch('--screenshot=' + join(process.cwd(), 'docs/images', file))
+    }
+  }
   console.log('Demo passed')
 } finally {
   rmSync(dir, { recursive: true, force: true })

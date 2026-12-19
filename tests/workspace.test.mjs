@@ -37,6 +37,8 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   writeFileSync(join(nested, 'only-here'), 'test')
   const api = {},
     panel = { id: 'a' }
+  let editorVisible = false,
+    opens = 0
   let active = 'one',
     opened
   const storage = new Map()
@@ -45,7 +47,14 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
     events: { on() {} },
     panels: {
       handle: (k, h) => (api[k] = (data = {}) => h(data, { panel })),
-      post() {},
+      post(event, payload) {
+        if (event === 'changed' && payload.token) {
+          assert.equal(payload.workspaceId, active)
+          void api.reviewVisible({
+            token: editorVisible ? payload.token : 'stale',
+          })
+        }
+      },
     },
     host: {
       call: async (method, p) => {
@@ -60,7 +69,10 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
               },
             ],
           }
-        if (method === 'editor.open') opened = p
+        if (method === 'editor.open') {
+          opened = p
+          opens++
+        }
       },
     },
   })
@@ -74,6 +86,13 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
     await api.open(f)
     const { id, patch } = await api.preview()
     assert.equal(opened.workspaceId, 'one')
+    assert.equal(opened.path, 'review_page')
+    assert.equal(
+      opens,
+      1,
+      'A visible review must not replace the chat in the focused split',
+    )
+    editorVisible = true
     assert.match(
       patch,
       f.status === '?' ? /\+new/ : f.staged ? /\+before/ : /\+after/,
@@ -88,7 +107,10 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   }
   assert.equal((await api.notes()).length, 3)
   const changed = files.find((f) => f.status === 'M' && !f.staged)
+  editorVisible = false
   await api.open(changed)
+  assert.equal(opens, 2, 'A closed review must reopen')
+  editorVisible = true
   writeFileSync(join(repo, changed.path), 'changed again\n')
   await api.scan()
   assert.match((await api.preview()).patch, /changed again/)
@@ -106,7 +128,7 @@ test('workspace isolation, stages, preview and line notes', async (t) => {
   )
   assert.deepEqual(second.orders, [])
   assert.deepEqual(second.groups[0].files, [])
-  const marker = join(other, 'git_review.orcareview')
+  const marker = join(other, 'review_page')
   writeFileSync(marker, 'existing file')
   await assert.rejects(api.open(second.groups[1].files[0]), /already in use/)
   assert.equal(readFileSync(marker, 'utf8'), 'existing file')

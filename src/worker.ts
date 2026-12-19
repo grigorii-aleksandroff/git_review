@@ -68,6 +68,7 @@ function discover(root) {
 
 function session(orca, workspaceInfo) {
   const root = realpathSync(workspaceInfo.path)
+  const marker = 'review_page'
   const workspace = 'path:' + root
   const handlers = {}
   let repos = [],
@@ -111,7 +112,22 @@ function session(orca, workspaceInfo) {
       .filter(Boolean)
     return rows.flatMap((row) => {
       if (row.endsWith('/')) return []
-      if (repo === '.' && row.slice(3) === 'git_review.orcareview') return []
+      if (
+        repo === '.' &&
+        row.startsWith('?? ') &&
+        [marker, 'git_review.orcareview'].includes(row.slice(3))
+      ) {
+        const candidate = join(root, row.slice(3))
+        const stat = lstatSync(candidate)
+        if (
+          stat.isFile() &&
+          stat.size === 11 &&
+          ['Git Review\n', 'git_review\n'].includes(
+            readFileSync(candidate, 'utf8'),
+          )
+        )
+          return []
+      }
       const path = row.slice(3),
         x = row[0],
         y = row[1],
@@ -127,7 +143,10 @@ function session(orca, workspaceInfo) {
   }
   register('chats', async () => chats())
   let preview = { id: '', patch: '' }
-  register('preview', async () => preview)
+  register('preview', async () => ({
+    ...preview,
+    workspaceId: workspaceInfo.id,
+  }))
 
   const notes = new Map()
 
@@ -295,12 +314,37 @@ function session(orca, workspaceInfo) {
     preview = { id: selected, patch, focus: '' }
     orca.panels.post('changed', { id: selected })
   }
+  // The host opens files in the focused split. Reuse an existing visible
+  // review frame before asking it to open the marker in that split.
+  let pendingOpen
+  register('reviewVisible', async ({ token }) => {
+    if (pendingOpen?.token === token) pendingOpen?.finish(true)
+    return true
+  })
+  function updateReview() {
+    pendingOpen?.finish(true)
+    const token = randomUUID()
+    const received = new Promise((resolve) => {
+      const finish = (visible) => {
+        clearTimeout(timer)
+        pendingOpen = undefined
+        resolve(visible)
+      }
+      const timer = setTimeout(() => finish(false), 400)
+      pendingOpen = { token, finish }
+    })
+    orca.panels.post('changed', {
+      id: selected,
+      token,
+      workspaceId: workspaceInfo.id,
+    })
+    return received
+  }
   register('open', async ({ repo, path, staged, keys, focus = '' }) => {
     if (!repos.includes(repo)) throw Error('Refresh files')
     const row = files(repo).find((f) => f.path === path && f.staged === staged)
     if (!row) throw Error('Refresh files')
     const patch = readPatch(row)
-    const marker = 'git_review.orcareview'
     const file = join(root, marker)
     if (!existsSync(file)) writeFileSync(file, 'Git Review\n', { flag: 'wx' })
     if (
@@ -312,7 +356,9 @@ function session(orca, workspaceInfo) {
     expanded = keys
     selected = JSON.stringify([repo, staged, path])
     preview = { id: selected, patch, focus }
-    orca.panels.post('changed', { id: selected })
+    if (await updateReview()) return true
+    const active = await orca.host.call('workspace.readContext', {})
+    if (active?.workspaceId !== workspaceInfo.id) return false
     await orca.host.call('editor.open', {
       workspaceId: workspaceInfo.id,
       path: marker,
@@ -336,6 +382,7 @@ export default function activate(orca) {
     'submitNotes',
     'chats',
     'preview',
+    'reviewVisible',
   ]
   orca.events.on('workspace.changed', () =>
     orca.panels.post('workspaceChanged', {}),

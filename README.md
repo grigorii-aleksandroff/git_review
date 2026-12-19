@@ -1,47 +1,74 @@
-# agent_review
+<div align="center">
+  <img src="assets/agent-review.png" alt="" width="76">
+  <h1>agent_review</h1>
+  <p><strong>Review Git changes across repositories and send line comments to an Orca chat.</strong></p>
+  <p><a href="README.ru.md">Русский</a> · <a href="#install">Install</a> · <a href="https://github.com/grigorii-aleksandroff/git_review/releases">Releases</a> · <a href="CHANGELOG.md">Changelog</a></p>
+</div>
 
-Review staged, unstaged and untracked files across local repositories in a single Orca workspace. Open diffs side by side and send line notes to a chat in the same workspace.
+Open a parent folder in Orca Desktop and keep your chat there. If a change spans a checkout service, a storefront and a documentation repository, you can review all three in one sidebar. Pick a file to compare it side by side, then leave a note on either version.
 
-[Русское руководство](README.ru.md) · [Changelog](CHANGELOG.md)
+![A shipping rule changes from greater-than to greater-than-or-equal. An inline note asks for a boundary test. The sidebar shows three repositories.](docs/images/review.png)
 
-![Review a shipping change across local repositories](docs/images/review.png)
+## Install
 
-This guide covers the unreleased 0.8.0 candidate. The interface follows the browser language for Russian and defaults to English. The plugin keeps the original ID `git-review` for updates.
+You need Orca Desktop **1.4.314+**, Git and the Orca CLI on the desktop host. Tested on Linux. No npm install or build step is required.
 
-## Installation
-
-Use Orca Desktop 1.4.314 or newer, Git and the Orca CLI. Install the extracted plugin folder from Settings → Plugins or run the following command in an Orca terminal on the desktop host.
+Run this in an Orca terminal to install from GitHub.
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install "$PWD"
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@main
 ```
 
-Check the permissions and the source before approving the fingerprint Orca prints. This is a trusted Node.js worker. No npm dependencies or build step are needed. Linux is the primary target. Chat delivery requires the Orca CLI on the host. On Linux the worker looks for the Orca CLI shim or orca-ide if ORCA_CLI_COMMAND is unset.
+Review the source and permissions below before running Orca’s approval command. Alternatively, download the [source ZIP](https://github.com/grigorii-aleksandroff/git_review/archive/refs/heads/main.zip), extract it and select the folder containing `orca-plugin.json` in **Settings → Plugins**. The plugin ID remains `git-review` for updates.
 
-## Review a change
+## From a diff to a chat
 
-1. Open a local repository or a folder containing several repositories. The panel checks the root and nested directories for a .git file or directory. It skips symlinks, common dependency directories and build caches. Refresh to discover new repositories immediately.
-2. Open **agent_review** in the sidebar. Use **Refresh** to rescan. Switch between **Tree** and **List**. Hover a folder to reveal the double chevron for expanding or collapsing all its descendants.
-   Hover a repository, folder or file and click the copy icon for its absolute path. Shift-click for a workspace-relative path.
-   Drag a repository or folder above or below a sibling, or focus its heading and press Alt + ↑/↓. Repository order is shared by tree and list. Orca stores the names and order locally per workspace with storage:own. No files move on disk.
-3. Pick **Changes** to compare the index with the working copy, or **Staged** to compare HEAD with the index. New files have an empty left column.
-4. Click **+** by a line number on either side. Use **Save note** to keep a pending note or choose an open workspace chat and use **Send** to send it.
-5. Click the speech bubble beside a file or repository to see pending notes. Select a note to open its line. Close the dialog with Escape. **Send all** sends all pending notes in this workspace to the selected chat.
+1. **Open the parent folder.** Select the speech bubble with − and + in the right sidebar. The plugin finds Git repositories in the root and nested folders. Use Refresh after adding a repository.
+2. **Choose the comparison.** **Changes** compares the Git index with the working copy. **Staged** compares HEAD with the index. A file can appear in both when only part of it is staged.
+3. **Comment on a line.** Click **+** beside the line number on either side. Use **Save note** to keep reviewing, or choose a chat and click **Send** for that one comment.
+4. **Review the batch.** The bubbles beside files and repositories show pending notes. Click one to jump to a line. Open **Notes** in the comparison header to check the whole workspace before clicking **Send all**.
 
-## Data and limits
+![The flat file list and two pending notes about shipping and cart layout, ready to send to the Checkout review chat.](docs/images/notes.png)
 
-- Opening a diff creates a small tab marker named `git_review.orcareview` in the workspace root. In a Git root it can appear as an untracked file. You may add it to your local excludes or delete it after closing the tab. The plugin does not stage, commit or push changes.
-- The worker reads local Git status and diffs and lists open chat agents. Orca grants workspace read/write access for discovering the current folder and opening a custom editor. Use only with trusted local repositories.
-- Notes are held in memory per workspace. A plugin restart, update or app exit clears them. Sending includes the file path, line number, side, up to 400 characters of the code line and your comment. The message is passed as a CLI argument and may be visible to local process monitors. The selected agent may send it to its provider. Review sensitive content before sending.
-- Remote workspaces, binary previews and conflict resolution are outside this release. Untracked files are limited to 750,000 bytes. Git command output is limited to 4 MB. Renames appear as removal and addition.
-- If the chat cannot be confirmed, check the target chat before trying again.
+The selected chat receives a single message with the context for each note. For example,
+
+```text
+Git review
+
+checkout/src/shipping.js:5 (Changes, after)
+>   if (subtotal >= limit) return 0
+Add a test for a subtotal exactly at the limit.
+
+storefront/components/Cart.tsx:18 (Changes, after)
+> <Cart />
+Check narrow screens.
+```
+
+## Arrange your workspace
+
+| To do this | Use |
+| --- | --- |
+| Keep a chat visible below the diff | Focus the upper split before opening your first file. The plugin reuses the visible `review_page` tab. |
+| Find a file across repositories | Filter by name or path. Switch between **Tree** and **List**. |
+| Move a repository or folder | Drag its heading above or below a sibling, or focus it and press **Alt + ↑/↓**. This only changes display order. |
+| Open or close a whole branch | Hover over a folder and click its double chevron. The toolbar also expands or collapses everything. |
+| Copy a path | Hover over a repository, folder or file. Click the copy icon for an absolute path or **Shift + click** for a workspace-relative path. |
+| Save a note or cancel an edit | **Ctrl + Enter** saves the note. **Esc** cancels the edit. |
+
+The interface uses Russian when Orca’s browser language is Russian and English otherwise.
+
+## Permissions and privacy
+
+This plugin runs a trusted Node.js worker with your user account’s access. Use it with trusted local projects.
+
+- **Workspace read/write** lets the worker find the active folder and open the review editor. The first comparison creates a small `review_page` file in the workspace root. Git may list it as untracked. You can exclude it locally or delete it after closing the tab. The plugin does not stage, commit or push changes.
+- **Plugin storage** remembers the folder names and display order separately for each workspace. Pending notes live in memory and disappear when the plugin restarts, updates or exits.
+- **Chat delivery** uses the local Orca CLI to list open chats and send your selected comments. The message includes paths, line numbers, the side of each change and up to 400 characters of each quoted line. CLI arguments may be visible to local process monitors. The agent may forward content to its provider. Check sensitive snippets before sending.
 
 ## Troubleshooting
 
-If a project is missing, verify that it is local and that Git can read it. Refresh after adding a repository. If no chat appears, start one in the same workspace and check the Orca CLI on the desktop host.
+- **Missing repository?** Verify Git can read it locally. Discovery skips symlinks, common dependency directories and build caches.
+- **No chat listed?** Open one in the same workspace and check the host CLI. If sending is unconfirmed, check the chat before retrying.
+- **Missing preview?** This version reviews local text changes. Untracked files are limited to 750,000 bytes and Git output to 4 MB. Renames appear as deletion and addition. Remote workspaces, binary previews and conflict resolution are unsupported.
 
-## Development
-
-Run `node --test tests/*.mjs` with Node.js 20+ and Git. The tests use temporary repositories and a simulated Orca host. Run `"$ORCA_CLI_COMMAND" plugin validate .` before packaging.
-
-See [contributing](CONTRIBUTING.md) and the [local packaging checklist](docs/RELEASE.md).
+See [Contributing](CONTRIBUTING.md) for tests and the [release checklist](docs/RELEASE.md) for packaging.

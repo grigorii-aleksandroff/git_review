@@ -171,11 +171,21 @@ function paint(node, text) {
   node.append(text.slice(end))
 }
 
+let reviewWorkspace
+let visible = true
+const visibility = new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting
+})
+visibility.observe(document.documentElement)
 let seq = 0
 async function render() {
   const revision = ++seq
-  const { id, patch, focus } = await orca.plugin.request('preview', {})
+  const { id, patch, focus, workspaceId } = await orca.plugin.request(
+    'preview',
+    {},
+  )
   if (revision !== seq) return
+  reviewWorkspace = workspaceId
   const head = document.querySelector('header'),
     main = document.querySelector('main')
   main.replaceChildren()
@@ -255,7 +265,11 @@ async function render() {
   const target = notes.find((n) => n.key === focus && n.id === id)
   if (target) rows.get(pos(target))?.cell.scrollIntoView({ block: 'center' })
 }
-orca.plugin.on('changed', async () => {
+orca.plugin.on('changed', async ({ token, workspaceId } = {}) => {
+  if (reviewWorkspace && workspaceId && workspaceId !== reviewWorkspace) return
+  if (token && visible && !document.hidden) {
+    ask('reviewVisible', { token }).catch(() => {})
+  }
   if (document.querySelector('main aside textarea')) {
     msg(tr('File changed. Copy your draft before refreshing.'))
     action($('status'), tr('Refresh diff'), render)

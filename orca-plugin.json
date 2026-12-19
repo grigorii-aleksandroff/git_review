@@ -15,18 +15,22 @@
       {
         "id": "changes",
         "title": "agent_review",
-        "icon": "code",
+        "icon": {
+          "path": "M6 3H18Q22 3 22 7V14Q22 18 18 18H12L6 22V18Q2 18 2 14V7Q2 3 6 3Z M6 10.5H10 M14 10.5H18M16 8.5V12.5",
+          "mode": "stroke"
+        },
         "entry": "index.html"
       }
     ],
     "customEditors": [
       {
         "id": "review",
-        "title": "agent_review",
-        "filenames": ["git_review.orcareview"],
+        "title": "review_page",
+        "filenames": ["review_page", "git_review.orcareview"],
         "entry": "diff.html",
         "priority": "default",
-        "frame": "isolated"
+        "frame": "isolated",
+        "icon": "assets/agent-review.png"
       }
     ],
     "events": [
@@ -60,6 +64,13 @@
       "path": "docs/images/review.png",
       "alt": "Side-by-side shipping cost diff and a tree of changed files across three repositories",
       "caption": "Review a change and leave a note without leaving the parent workspace."
+    },
+    {
+      "path": "docs/images/notes.png",
+      "alt": "Two pending notes from different repositories and a flat list of changes",
+      "caption": "Collect feedback across repositories and send it to the selected workspace chat."
     }
-  ]
+  ],
+  "icon": "assets/agent-review.png",
+  "publisher": "grigorii-aleksandroff"
 }
