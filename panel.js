@@ -279,6 +279,7 @@ function renderFiles(parent, leaves, prefix) {
     const name = el(b, 'span', f.path.slice(split))
     if (flat && split) el(name, 'small', f.path.slice(0, split - 1), 'location')
     const status = el(host, 'b', f.status)
+    host.dataset.status = f.status
     status.dataset.s = f.status
     status.onclick = () => b.click()
     b.setAttribute('aria-label', b.title + ' · ' + f.status)
@@ -369,7 +370,7 @@ function showList() {
         n.line +
         (n.endLine > n.line ? '–' + n.endLine : '') +
         ' · ' +
-        tr('All Changes') +
+        (n.base || tr('All Changes')) +
         ' · ' +
         (n.side === 'old' ? tr('Before') : tr('After')),
     )
@@ -492,6 +493,11 @@ function draw() {
       'repo',
       files.length > 0,
     )
+    if (comparison === 'master' && g.base && g.base !== 'master') {
+      const label = p.previousElementSibling.querySelector('span')
+      label.textContent += ' · ' + g.base
+      label.title = tr('No local master') + ' · ' + g.base
+    }
     sortable(p.previousElementSibling, 'repos', g.repo)
     hideButton(p.previousElementSibling, g.repo)
     copyButton(p.previousElementSibling, g.repo)
@@ -513,13 +519,29 @@ function fail(e) {
 }
 let workspaceId = '',
   rootName = ''
+let comparison = 'HEAD'
+let pendingBase
+function switchBase(base) {
+  pendingBase = base
+  scan().catch(fail)
+}
+by('headBase').onclick = () => switchBase('HEAD')
+by('masterBase').onclick = () => switchBase('master')
 let scanning = false
 async function scan(background = false) {
   if (scanning || saving || dragging) return
   scanning = true
   try {
     const revision = visibilityRevision
-    const data = await request('scan', { background })
+    const requested = pendingBase
+    pendingBase = undefined
+    const data = await request('scan', { background, comparison: requested })
+    comparison = data.comparison || 'HEAD'
+    by('headBase').setAttribute('aria-pressed', String(comparison === 'HEAD'))
+    by('masterBase').setAttribute(
+      'aria-pressed',
+      String(comparison === 'master'),
+    )
     if (revision !== visibilityRevision) return
     if (saving || dragging) return
     if (data.workspaceId !== workspaceId) {
@@ -555,6 +577,7 @@ async function scan(background = false) {
     draw()
   } finally {
     scanning = false
+    if (pendingBase) scan().catch(fail)
   }
 }
 function refreshVisible() {

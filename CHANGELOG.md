@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 (2026-12-21)
+
+- Switch all repositories between HEAD and master without checking out another branch.
+- Show untracked files in red and label fallback references when local master is missing.
+- Refresh the open diff on switch and include the comparison reference in new notes.
+
 ## 0.10.1 (2026-12-20)
 
 - Expand a repository to see folders or changed files directly, without the extra All Changes row.

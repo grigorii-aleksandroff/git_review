@@ -151,7 +151,7 @@ console.log(JSON.stringify({ok:true,result:{agents}}))
     await api.submitNotes({ chat: 'test', keys: [note.key] })
     assert.equal(
       readFileSync(delivery, 'utf8'),
-      'Git review\n\napp/new:1-3 (All Changes, after)\n> new\n>   next\n> last\nCheck this block',
+      'Git review\n\napp/new:1-3 (HEAD, after)\n> new\n>   next\n> last\nCheck this block',
     )
     restart()
     await api.scan()
@@ -261,4 +261,41 @@ console.log(JSON.stringify({ok:true,result:{agents}}))
   restart()
   await api.scan()
   assert.equal((await api.notes()).length, 0)
+
+  git('checkout', '-qb', 'review-test')
+  git('branch', '-f', 'master', 'HEAD')
+  writeFileSync(join(repo, 'committed'), 'feature\n')
+  git('add', 'committed')
+  git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.org',
+    'commit',
+    '-qm',
+    'feature',
+  )
+  writeFileSync(join(repo, 'committed'), 'latest\n')
+  const rows = async (comparison) =>
+    (await api.scan({ comparison })).groups[0].files
+  const head = await rows('HEAD')
+  await api.open(head.find((f) => f.path === 'committed'))
+  assert.match((await api.preview()).patch, /-feature\n\+latest/)
+  const master = await rows('master')
+  assert.equal(master.find((f) => f.path === 'committed').status, 'A')
+  assert.equal(master.find((f) => f.path === 'new').status, '?')
+  assert.equal((await api.preview()).base, 'master')
+  assert.match((await api.preview()).patch, /\+latest/)
+  assert.doesNotMatch((await api.preview()).patch, /-feature/)
+  git('restore', 'committed')
+  assert.ok((await rows('master')).some((f) => f.path === 'committed'))
+  assert.ok(!(await rows('HEAD')).some((f) => f.path === 'committed'))
+  assert.equal((await api.preview()).id, '')
+  git('add', 'new')
+  for (const mode of ['HEAD', 'master'])
+    assert.equal((await rows(mode)).find((f) => f.path === 'new').status, 'A')
+  git('branch', '-D', 'master')
+  assert.equal((await rows('master'))[0].base, 'HEAD')
+  git('update-ref', 'refs/remotes/origin/master', 'HEAD~1')
+  assert.equal((await rows('master'))[0].base, 'origin/master')
 })

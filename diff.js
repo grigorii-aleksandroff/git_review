@@ -189,8 +189,9 @@ function card(parent, n, summary) {
   el(
     box,
     'small',
-    (summary ? repo + '/' + path + ' · ' + tr('All Changes') + ' · ' : '') +
-      label(n),
+    (summary
+      ? repo + '/' + path + ' · ' + (n.base || tr('All Changes')) + ' · '
+      : '') + label(n),
   )
   el(box, 'p', n.text)
   action(box, tr('Send'), () => send([n.key]), 'primary')
@@ -323,8 +324,16 @@ $('since').onclick = () => switchMode(true)
 let seq = 0
 async function render(mode = since) {
   const revision = ++seq
-  const { id, patch, focus, workspaceId, hash, review, available } =
-    await orca.plugin.request('preview', { since: mode === true })
+  const {
+    id,
+    patch,
+    focus,
+    workspaceId,
+    hash,
+    review,
+    available,
+    base = 'HEAD',
+  } = await orca.plugin.request('preview', { since: mode === true })
   if (revision !== seq) return
   since = mode === true && !!available
   if (since && id !== current) return render(false)
@@ -391,7 +400,7 @@ async function render(mode = since) {
   $('name').textContent = repo + '/' + path
   $('name').title = repo + '/' + path
   const labels = el(head, 'section')
-  el(labels, 'b', since ? tr('Last review') : tr('Before · HEAD'))
+  el(labels, 'b', since ? tr('Last review') : tr('Before') + ' · ' + base)
   el(labels, 'b', tr('After · working tree'))
   let left = [],
     right = [],

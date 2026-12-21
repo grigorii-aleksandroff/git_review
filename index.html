@@ -117,10 +117,13 @@
     font: 12px monospace;
     color: #eabe79;
   }
-  b[data-s='A'],
-  b[data-s='?'] {
+  .fileRow[data-status='A'] .file,
+  b[data-s='A'] {
     color: #77cd9e;
   }
+  .fileRow[data-status='M'] .file { color: #eabe79; }
+  .fileRow[data-status='?'] .file,
+  b[data-s='?'],
   b[data-s='D'] {
     color: #ff8585;
   }
@@ -300,6 +303,9 @@
     background: #414b60;
     color: #fff;
   }
+  .bases { display:flex; flex:0 0 100%; gap:4px; }
+  .bases button { flex:1; }
+  .bases button[aria-pressed='true'] { background:#394965; color:#fff; }
   header input#filter {
     flex: 0 0 100%;
     min-width: 0;
@@ -423,6 +429,10 @@
 </style>
 <header>
   <input id="filter" type="search" placeholder="Find files or folders" />
+  <div class="bases" role="group" aria-label="Compare with">
+    <button id="headBase" aria-pressed="true" title="Uncommitted changes">HEAD</button>
+    <button id="masterBase" aria-pressed="false" title="Compare working tree with master">master</button>
+  </div>
   <button id="refresh" title="Refresh" aria-label="Refresh">↻</button>
   <button id="expand">Expand all</button>
   <button id="fold" class="collapse">Collapse all</button>

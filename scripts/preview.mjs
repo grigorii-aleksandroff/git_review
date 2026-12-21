@@ -44,7 +44,7 @@ const groups = [
   files: paths.map((path, i) => ({
     path,
     repo,
-    status: i === (repo === 'checkout' ? 3 : 2) ? 'A' : 'M',
+    status: repo === 'docs' ? '?' : i === (repo === 'checkout' ? 3 : 2) ? 'A' : 'M',
   })),
 }))
 const id = JSON.stringify(['checkout', 'src/shipping.js'])
@@ -88,7 +88,7 @@ if (ru) {
 const dir = mkdtempSync(join(tmpdir(), 'review-preview-'))
 function frame(name) {
   const read = (f) => readFileSync(f, 'utf8')
-  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='markReviewed')return p.mark?'reviewed':'';if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='setRepoHidden'){const names=new Set(fixtures.scan.hiddenRepos);if(p.hidden)names.add(p.repo);else names.delete(p.repo);return fixtures.scan.hiddenRepos=[...names]}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
+  const script = `<script>Object.defineProperty(navigator,'language',{value:'${process.argv.includes('--ru') ? 'ru-RU' : 'en-US'}'});const fixtures=${JSON.stringify(data)};window.orca={document:{get:async()=>{}},plugin:{on(k,fn){this[k]=fn},request:async (k,p)=>{if(k==='scan'&&p.comparison)fixtures.scan.comparison=p.comparison;if(k==='markReviewed')return p.mark?'reviewed':'';if(k==='reviewVisible'){window.ack=p.token;return true}if(k==='setRepoHidden'){const names=new Set(fixtures.scan.hiddenRepos);if(p.hidden)names.add(p.repo);else names.delete(p.repo);return fixtures.scan.hiddenRepos=[...names]}if(k==='sortFolders'){const orders=new Map(fixtures.scan.orders);orders.set(p.scope,p.order);fixtures.scan.orders=[...orders];return true}return fixtures[k]}}}</script>`
   return read(name + '.html')
     .replace(
       '<script src="i18n.js"></script>',
@@ -184,6 +184,12 @@ try {
    if(!second.classList.contains('dropBelow'))throw Error('Missing drop indicator')
    fire(second,'drop');await tick()
    if(panel.querySelector(selector).dataset.name!==second.dataset.name)throw Error('Move failed')
+ }
+ const untracked=panel.querySelector('.fileRow[data-status="?"] .file')
+ if(!untracked||panel.defaultView.getComputedStyle(untracked).color!=='rgb(255, 133, 133)')throw Error('Untracked color')
+ for(const id of ['masterBase','headBase']){
+   click('#'+id);await tick()
+   if(panel.getElementById(id).getAttribute('aria-pressed')!=='true')throw Error('Comparison switch')
  }
  const repoBody=()=>panel.querySelector('.repo').nextElementSibling
  if(!repoBody().querySelector(':scope > details > .folder')||panel.querySelector('summary.group'))throw Error('Expected folders directly under repository')

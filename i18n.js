@@ -1,4 +1,8 @@
 const russian = {
+  'Compare with': 'Сравнить с',
+  'Uncommitted changes': 'Незакоммиченные изменения',
+  'Compare working tree with master': 'Сравнить рабочую копию с master',
+  'No local master': 'Нет локальной ветки master',
   'All Changes': 'Все изменения',
   'Since review': 'После проверки',
   'Last review': 'Последняя проверка',

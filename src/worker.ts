@@ -153,18 +153,37 @@ async function session(orca, workspaceInfo) {
       },
     )
   }
-  function files(repo) {
+  let comparison = 'HEAD'
+  function resolveBase(repo) {
     if (realpathSync(join(root, repo)) !== join(root, repo))
       throw Error('Repository path changed')
-    const paths = new Map()
-    let hasHead = true
-    try {
-      git(repo, 'rev-parse', '--verify', '--quiet', 'HEAD')
-    } catch (error) {
-      if (error.status !== 1) throw error
-      hasHead = false
+    const candidates =
+      comparison === 'master'
+        ? [
+            ['master', 'refs/heads/master'],
+            ['origin/master', 'refs/remotes/origin/master'],
+            ['HEAD', 'HEAD'],
+          ]
+        : [['HEAD', 'HEAD']]
+    for (const [base, ref] of candidates) {
+      try {
+        const commit = git(
+          repo,
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          ref + '^{commit}',
+        ).trim()
+        return { base, commit }
+      } catch (error) {
+        if (error.status !== 1) throw error
+      }
     }
-    if (hasHead) {
+    return { base: 'HEAD', commit: '' }
+  }
+  function files(repo, { base, commit } = resolveBase(repo)) {
+    const paths = new Map()
+    if (commit) {
       const pairs = git(
         repo,
         'diff',
@@ -173,7 +192,7 @@ async function session(orca, workspaceInfo) {
         '--no-renames',
         '--no-ext-diff',
         '--no-textconv',
-        'HEAD',
+        commit,
         '--',
       ).split('\0')
       for (let i = 0; i + 1 < pairs.length; i += 2)
@@ -200,7 +219,13 @@ async function session(orca, workspaceInfo) {
       }
       if (!paths.has(path)) paths.set(path, '?')
     }
-    return [...paths].map(([path, status]) => ({ repo, path, status, hasHead }))
+    return [...paths].map(([path, status]) => ({
+      repo,
+      path,
+      status,
+      base,
+      commit,
+    }))
   }
   const register = (method, fn) => {
     handlers[method] = fn
@@ -323,6 +348,7 @@ async function session(orca, workspaceInfo) {
         side,
         line,
         endLine,
+        base: preview.base,
         since: !!since,
         code,
         text: text.trim(),
@@ -359,7 +385,7 @@ async function session(orca, workspaceInfo) {
             n.line +
             (n.endLine > n.line ? '-' + n.endLine : '') +
             ' (' +
-            'All Changes' +
+            (n.base || 'All Changes') +
             ', ' +
             (n.side === 'old'
               ? n.since
@@ -414,14 +440,16 @@ async function session(orca, workspaceInfo) {
     return [...names]
   })
   let scannedAt = 0
-  register('scan', async ({ background } = {}) => {
+  register('scan', async ({ background, comparison: requested } = {}) => {
+    if (requested === 'HEAD' || requested === 'master') comparison = requested
     if (!background || Date.now() - scannedAt > 60000) {
       repos = discover(root)
       scannedAt = Date.now()
     }
     const groups = repos.map((repo) => {
       try {
-        return { repo, files: files(repo) }
+        const ref = resolveBase(repo)
+        return { repo, base: ref.base, files: files(repo, ref) }
       } catch {
         return { repo, error: true, files: [] }
       }
@@ -441,6 +469,7 @@ async function session(orca, workspaceInfo) {
         }
       }
     return {
+      comparison,
       expanded,
       selected,
       groups,
@@ -458,7 +487,7 @@ async function session(orca, workspaceInfo) {
   function readPatch(row) {
     const { repo, path } = row
     let patch = ''
-    if (row.status === '?' || !row.hasHead) {
+    if (row.status === '?' || !row.commit) {
       const stat = lstatSync(join(root, repo, path))
       if (
         realpathSync(join(root, repo, path)) !== join(root, repo, path) ||
@@ -485,7 +514,7 @@ async function session(orca, workspaceInfo) {
         '--no-color',
         '--no-renames',
         '-U4000000',
-        'HEAD',
+        row.commit,
         '--',
         path,
       )
@@ -499,9 +528,9 @@ async function session(orca, workspaceInfo) {
     if (group?.error) return
     const row = group?.files.find((f) => f.path === path)
     const patch = row ? readPatch(row) : ''
-    if (row && patch === preview.patch) return
+    if (row && row.base === preview.base && patch === preview.patch) return
     if (!row) selected = ''
-    preview = { id: selected, patch, focus: '' }
+    preview = { id: selected, base: row?.base, patch, focus: '' }
     orca.panels.post('changed', { id: selected })
   }
   // The host opens files in the focused split. Reuse an existing visible
@@ -545,7 +574,7 @@ async function session(orca, workspaceInfo) {
       throw Error('Review tab filename is already in use')
     expanded = keys
     selected = JSON.stringify([repo, path])
-    preview = { id: selected, patch, focus }
+    preview = { id: selected, base: row.base, patch, focus }
     if (await updateReview()) return true
     const active = await orca.host.call('workspace.readContext', {})
     if (active?.workspaceId !== workspaceInfo.id) return false
