@@ -530,7 +530,7 @@ async function session(orca, workspaceInfo) {
     const patch = row ? readPatch(row) : ''
     if (row && row.base === preview.base && patch === preview.patch) return
     if (!row) selected = ''
-    preview = { id: selected, base: row?.base, patch, focus: '' }
+    preview = { id: selected, base: row?.base ?? 'HEAD', patch, focus: '' }
     orca.panels.post('changed', { id: selected })
   }
   // The host opens files in the focused split. Reuse an existing visible

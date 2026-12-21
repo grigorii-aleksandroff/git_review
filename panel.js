@@ -535,7 +535,9 @@ async function scan(background = false) {
     const revision = visibilityRevision
     const requested = pendingBase
     pendingBase = undefined
-    const data = await request('scan', { background, comparison: requested })
+    const input = { background }
+    if (requested) input.comparison = requested
+    const data = await request('scan', input)
     comparison = data.comparison || 'HEAD'
     by('headBase').setAttribute('aria-pressed', String(comparison === 'HEAD'))
     by('masterBase').setAttribute(

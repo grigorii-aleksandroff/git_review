@@ -16,10 +16,10 @@
 Для установки с GitHub выполните в терминале Orca
 
 ```sh
-"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.11.0
+"$ORCA_CLI_COMMAND" plugin install grigorii-aleksandroff/git_review@v0.11.1
 ```
 
-Изучите исходники и разрешения ниже, затем выполните команду подтверждения, которую покажет Orca. Можно также скачать [ZIP с исходниками](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.11.0/agent_review-0.11.0.zip), распаковать и выбрать папку с `orca-plugin.json` в **Settings → Plugins**. Для совместимости с обновлениями сохранён идентификатор `git-review`.
+Изучите исходники и разрешения ниже, затем выполните команду подтверждения, которую покажет Orca. Можно также скачать [ZIP с исходниками](https://github.com/grigorii-aleksandroff/git_review/releases/download/v0.11.1/agent_review-0.11.1.zip), распаковать и выбрать папку с `orca-plugin.json` в **Settings → Plugins**. Для совместимости с обновлениями сохранён идентификатор `git-review`.
 
 ## От сравнения кода до отправки замечаний
 

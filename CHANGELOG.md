@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 (2026-12-21)
+
+- Omit unset comparison values from Orca requests so initial and periodic scans pass input validation.
+
 ## 0.11.0 (2026-12-21)
 
 - Switch all repositories between HEAD and master without checking out another branch.
